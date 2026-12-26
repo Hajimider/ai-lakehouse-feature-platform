@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-feature_platform}
+      POSTGRES_USER: ${POSTGRES_USER:-lake_writer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lake_dev_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lake_writer} -d ${POSTGRES_DB:-feature_platform}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LAKE_DATABASE_URL: postgresql://${POSTGRES_USER:-lake_writer}:${POSTGRES_PASSWORD:-lake_dev_pass}@db:5432/${POSTGRES_DB:-feature_platform}
+      LAKE_PG_SCHEMA: ${LAKE_PG_SCHEMA:-fs}
+      POSTGRES_READONLY_USER: ${POSTGRES_READONLY_USER:-lake_reader}
+      POSTGRES_READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD:-lake_reader_pass}
+    command: ["lake-platform", "migrate"]
+
+  pipeline:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      LAKE_DATABASE_URL: postgresql://${POSTGRES_USER:-lake_writer}:${POSTGRES_PASSWORD:-lake_dev_pass}@db:5432/${POSTGRES_DB:-feature_platform}
+      LAKE_PG_SCHEMA: ${LAKE_PG_SCHEMA:-fs}
+      LAKE_SOURCE_DIR: /data/nyc_tlc
+      LAKE_WAREHOUSE_DIR: /app/warehouse
+      LAKE_ARTIFACTS_DIR: /app/artifacts
+      LAKE_MODE: ${LAKE_MODE:-demo}
+    volumes:
+      - ../nyc-tlc-lakehouse-tuning/data/iceberg_warehouse/lakehouse/bronze_trips/data:/data/nyc_tlc:ro
+      - warehouse_data:/app/warehouse
+      - ./artifacts:/app/artifacts
+    command: ["lake-platform", "run-all", "--demo", "--fault-injection"]
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      LAKE_DATABASE_URL: postgresql://${POSTGRES_READONLY_USER:-lake_reader}:${POSTGRES_READONLY_PASSWORD:-lake_reader_pass}@db:5432/${POSTGRES_DB:-feature_platform}
+      LAKE_READONLY_DATABASE_URL: postgresql://${POSTGRES_READONLY_USER:-lake_reader}:${POSTGRES_READONLY_PASSWORD:-lake_reader_pass}@db:5432/${POSTGRES_DB:-feature_platform}
+      LAKE_PG_SCHEMA: ${LAKE_PG_SCHEMA:-fs}
+      LAKE_WAREHOUSE_DIR: /app/warehouse
+      LAKE_ARTIFACTS_DIR: /app/artifacts
+      LAKE_MODE: ${LAKE_MODE:-demo}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - warehouse_data:/app/warehouse:ro
+      - ./artifacts:/app/artifacts:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  pgdata:
+  warehouse_data:

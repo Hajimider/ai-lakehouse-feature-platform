@@ -1,0 +1,31 @@
+# Warehouse data, scratch outputs, and binary Parquet artifacts
+warehouse/
+work/
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite3
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python caches and packaging
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Keep lightweight sanitized portal snapshot and JSON reports
+!artifacts/
+!artifacts/portal_snapshot.json
+!artifacts/*.json

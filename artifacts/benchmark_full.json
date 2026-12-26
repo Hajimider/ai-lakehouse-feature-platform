@@ -1,0 +1,29 @@
+{
+  "cold_start_ms": 27.674,
+  "concurrency": 10,
+  "distinct_keys": 1000,
+  "error_rate": 0.0,
+  "errors": 0,
+  "hardware": {
+    "cpu_count": 12,
+    "machine": "AMD64",
+    "platform": "Windows",
+    "python_version": "3.10.22"
+  },
+  "mode": "full",
+  "p50_ms": 7.894,
+  "p95_budget_ms": 15.0,
+  "p95_ms": 12.862,
+  "p99_ms": 16.457,
+  "passed": true,
+  "pool": {
+    "backend": "postgresql",
+    "max_conn": 16,
+    "min_conn": 2
+  },
+  "sample_size": 10000,
+  "snapshot_id": "snap_6374c42f1107492b",
+  "throughput_rps": 1190.42,
+  "wall_sec": 8.4,
+  "warmup": 100
+}

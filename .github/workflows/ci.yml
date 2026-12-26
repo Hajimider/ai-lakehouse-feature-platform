@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: feature_platform
+          POSTGRES_USER: lake_writer
+          POSTGRES_PASSWORD: ci_writer_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U lake_writer -d feature_platform"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install --no-deps -e .
+
+      - name: Lint with ruff
+        run: python -m ruff check .
+
+      - name: Run PostgreSQL migration
+        env:
+          LAKE_DATABASE_URL: postgresql://lake_writer:ci_writer_password@localhost:5432/feature_platform
+        run: lake-platform migrate
+
+      - name: Run pytest suite (unit + integration + contract)
+        env:
+          LAKE_DATABASE_URL: postgresql://lake_writer:ci_writer_password@localhost:5432/feature_platform
+        run: python -m pytest -q
+
+      - name: Run demo pipeline with fault injection and benchmark
+        env:
+          LAKE_DATABASE_URL: postgresql://lake_writer:ci_writer_password@localhost:5432/feature_platform
+        run: |
+          lake-platform run-all --demo --fault-injection
+          lake-platform benchmark --mode demo --workers 10 --requests-per-worker 200 --warmup 50

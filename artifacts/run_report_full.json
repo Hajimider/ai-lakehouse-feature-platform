@@ -1,0 +1,532 @@
+{
+  "fault_injection": {
+    "after_dq_drill": {
+      "generation": 1,
+      "gold_ordered_digest": "a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8",
+      "head_snapshot_id": "snap_6374c42f1107492b",
+      "online_key_set_digest": "7e9494afef6d99dfde3d90d92405d359",
+      "online_ordered_digest": "993bd6a6b44992d7b3f0ce9456b33025",
+      "online_row_count": 578760
+    },
+    "after_precommit_drill": {
+      "generation": 1,
+      "gold_ordered_digest": "a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8",
+      "head_snapshot_id": "snap_6374c42f1107492b",
+      "online_key_set_digest": "7e9494afef6d99dfde3d90d92405d359",
+      "online_ordered_digest": "993bd6a6b44992d7b3f0ce9456b33025",
+      "online_row_count": 578760
+    },
+    "before": {
+      "generation": 1,
+      "gold_ordered_digest": "a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8",
+      "head_snapshot_id": "snap_6374c42f1107492b",
+      "online_key_set_digest": "7e9494afef6d99dfde3d90d92405d359",
+      "online_ordered_digest": "993bd6a6b44992d7b3f0ce9456b33025",
+      "online_row_count": 578760
+    },
+    "dq_drill_failed_rules": [
+      "DQ01",
+      "DQ02",
+      "DQ06",
+      "DQ08"
+    ],
+    "dq_drill_quarantine_evidence": "warehouse/full/_quarantine_evidence/run_f79a9a255778_snap_13b451c0c38c19d2",
+    "dq_drill_rollback": {
+      "action": "idempotent_noop",
+      "conflict": false,
+      "current_snapshot": "snap_6374c42f1107492b",
+      "generation": 1
+    },
+    "dq_drill_status": "quarantined_rollback",
+    "failed_batch_online_hits": {
+      "dq_drill": 0,
+      "precommit_drill": 0
+    },
+    "precommit_drill_error": "PreCommitInjectedError: Injected fault after UPSERT and before COMMIT",
+    "precommit_drill_rollback": {
+      "action": "idempotent_noop",
+      "conflict": false,
+      "current_snapshot": "snap_6374c42f1107492b",
+      "generation": 1
+    },
+    "precommit_drill_status": "failed",
+    "zero_contamination": true
+  },
+  "pipeline": {
+    "batch_id": "4c7f132f629ce32faf6b456f6ce42f9a8ee86c3ee34932446149282523b7c72e",
+    "dq": {
+      "baseline_source": "frozen_nyc_tlc_2024_q1_v1",
+      "coverage_days": 91.0,
+      "failed_rules": [],
+      "passed": true,
+      "passed_count": 8,
+      "rule_version": "v1.0.0",
+      "rules": [
+        {
+          "comparator": "<=",
+          "evidence": {
+            "null_dropoff_ts": 0,
+            "null_pickup_ts": 0,
+            "null_pu_location_id": 0,
+            "null_union": 0,
+            "total_rows": 9554778
+          },
+          "measured_value": 0.0,
+          "passed": true,
+          "rule_id": "DQ01",
+          "status": "passed",
+          "threshold": 0.001
+        },
+        {
+          "comparator": "<=",
+          "evidence": {
+            "min_fare_amount": -999.0,
+            "negative_fare_rows": 136567,
+            "total_rows": 9554778
+          },
+          "measured_value": 0.014293058404915321,
+          "passed": true,
+          "rule_id": "DQ02",
+          "status": "passed",
+          "threshold": 0.05
+        },
+        {
+          "comparator": "<=",
+          "evidence": {
+            "max_duration_sec": 567324.0,
+            "over_24h_rows": 48,
+            "total_rows": 9554778
+          },
+          "measured_value": 5.023664600056642e-06,
+          "passed": true,
+          "rule_id": "DQ03",
+          "status": "passed",
+          "threshold": 0.005
+        },
+        {
+          "comparator": ">=",
+          "evidence": {
+            "baseline_coverage_days": 91.0,
+            "baseline_daily_avg": 104997.5604,
+            "baseline_rows": 9554778,
+            "candidate_coverage_days": 91.0,
+            "candidate_daily_avg": 104997.5604,
+            "candidate_rows": 9554778
+          },
+          "measured_value": 1.0,
+          "passed": true,
+          "rule_id": "DQ04",
+          "status": "passed",
+          "threshold": 0.8
+        },
+        {
+          "comparator": "==",
+          "evidence": {
+            "missing_columns": [],
+            "type_mismatches": [],
+            "unexpected_columns": []
+          },
+          "measured_value": 0.0,
+          "passed": true,
+          "rule_id": "DQ05",
+          "status": "passed",
+          "threshold": 0.0
+        },
+        {
+          "comparator": "<=",
+          "evidence": {
+            "buckets": 266,
+            "psi": 0.0,
+            "smoothing": 0.5,
+            "top_drift_buckets": [
+              {
+                "baseline_prob": 5e-08,
+                "bucket": 0,
+                "candidate_prob": 5e-08,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 9.99e-05,
+                "bucket": 1,
+                "candidate_prob": 9.99e-05,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 1.52e-06,
+                "bucket": 2,
+                "candidate_prob": 1.52e-06,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 3.668e-05,
+                "bucket": 3,
+                "candidate_prob": 3.668e-05,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 0.00166192,
+                "bucket": 4,
+                "candidate_prob": 0.00166192,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 1.6e-07,
+                "bucket": 5,
+                "candidate_prob": 1.6e-07,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 7.27e-06,
+                "bucket": 6,
+                "candidate_prob": 7.27e-06,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 0.00060948,
+                "bucket": 7,
+                "candidate_prob": 0.00060948,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 2.46e-06,
+                "bucket": 8,
+                "candidate_prob": 2.46e-06,
+                "contribution": 0.0
+              },
+              {
+                "baseline_prob": 1.784e-05,
+                "bucket": 9,
+                "candidate_prob": 1.784e-05,
+                "contribution": 0.0
+              }
+            ]
+          },
+          "measured_value": 0.0,
+          "passed": true,
+          "rule_id": "DQ06",
+          "status": "passed",
+          "threshold": 0.2
+        },
+        {
+          "comparator": "<=",
+          "evidence": {
+            "top10_rows": 3609362,
+            "top10_zones": [
+              {
+                "count": 453826,
+                "pu_location_id": 161
+              },
+              {
+                "count": 439139,
+                "pu_location_id": 237
+              },
+              {
+                "count": 429746,
+                "pu_location_id": 132
+              },
+              {
+                "count": 416509,
+                "pu_location_id": 236
+              },
+              {
+                "count": 336460,
+                "pu_location_id": 162
+              },
+              {
+                "count": 331570,
+                "pu_location_id": 230
+              },
+              {
+                "count": 319706,
+                "pu_location_id": 186
+              },
+              {
+                "count": 316314,
+                "pu_location_id": 142
+              },
+              {
+                "count": 284362,
+                "pu_location_id": 138
+              },
+              {
+                "count": 281730,
+                "pu_location_id": 239
+              }
+            ],
+            "total_rows": 9554778
+          },
+          "measured_value": 0.37775466892061754,
+          "passed": true,
+          "rule_id": "DQ07",
+          "status": "passed",
+          "threshold": 0.75
+        },
+        {
+          "comparator": "<=",
+          "evidence": {
+            "max_pickup_ts_utc": "2024-04-01T04:34:55Z",
+            "min_pickup_ts_utc": "2003-01-01T03:17:10Z",
+            "oob_rows": 21,
+            "quarter_end_utc": "2024-04-01T04:00:00Z",
+            "quarter_start_utc": "2024-01-01T05:00:00Z",
+            "total_rows": 9554778
+          },
+          "measured_value": 2.1978532625247808e-06,
+          "passed": true,
+          "rule_id": "DQ08",
+          "status": "passed",
+          "threshold": 0.001
+        }
+      ],
+      "total_rows": 9554778,
+      "total_rules": 8,
+      "unparseable_files": []
+    },
+    "elapsed_sec": 109.742,
+    "error": null,
+    "executed_nodes": [
+      "discover",
+      "bronze",
+      "classify",
+      "quality",
+      "gold",
+      "offline",
+      "stage_online",
+      "parity",
+      "publish",
+      "audit"
+    ],
+    "failed_node": null,
+    "layer_summaries": {
+      "bronze": {
+        "file_count": 1,
+        "gini": 0.0,
+        "mean_bytes": 826849083.0,
+        "output_rows": 9554778,
+        "top10_share": 1.0,
+        "total_bytes": 826849083
+      },
+      "gold": {
+        "file_count": 1,
+        "gini": 0.0,
+        "mean_bytes": 11373099.0,
+        "output_rows": 578495,
+        "top10_share": 1.0,
+        "total_bytes": 11373099
+      },
+      "offline": {
+        "file_count": 1,
+        "gini": 0.0,
+        "mean_bytes": 18653982.0,
+        "output_rows": 578760,
+        "top10_share": 1.0,
+        "total_bytes": 18653982
+      },
+      "quarantine": {
+        "file_count": 1,
+        "gini": 0.0,
+        "mean_bytes": 12150159.0,
+        "output_rows": 139426,
+        "top10_share": 1.0,
+        "total_bytes": 12150159
+      },
+      "silver": {
+        "file_count": 1,
+        "gini": 0.0,
+        "mean_bytes": 890513274.0,
+        "output_rows": 9415352,
+        "top10_share": 1.0,
+        "total_bytes": 890513274
+      }
+    },
+    "mode": "full",
+    "publish_result": {
+      "deleted_rows": 0,
+      "generation": 1,
+      "parity": {
+        "column_stats": [
+          {
+            "column": "demand_1h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "demand_24h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "demand_7d",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "partial_window_1h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "partial_window_24h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "partial_window_7d",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "data_origin_ts",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "mean_fare_1h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "mean_tip_rate_1h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 5.329070518200751e-15,
+            "null_diff_count": 0
+          },
+          {
+            "column": "anomaly_ratio_1h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "heat_percentile_1h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "mean_fare_24h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "mean_tip_rate_24h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 6.661338147750939e-16,
+            "null_diff_count": 0
+          },
+          {
+            "column": "anomaly_ratio_24h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "heat_percentile_24h",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "mean_fare_7d",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "mean_tip_rate_7d",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 1.1102230246251565e-16,
+            "null_diff_count": 0
+          },
+          {
+            "column": "anomaly_ratio_7d",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          },
+          {
+            "column": "heat_percentile_7d",
+            "compared_count": 578760,
+            "diff_count": 0,
+            "first_diff_key": null,
+            "max_abs_err": 0.0,
+            "null_diff_count": 0
+          }
+        ],
+        "coverage": 1.0,
+        "duplicate_offline_keys": 0,
+        "duplicate_online_keys": 0,
+        "expected_grid_size": 578760,
+        "extra_keys": 0,
+        "first_extra_key": null,
+        "first_missing_key": null,
+        "global_max_abs_err": 5.329070518200751e-15,
+        "matched_keys": 578760,
+        "missing_keys": 0,
+        "offline_rows": 578760,
+        "online_rows": 578760,
+        "passed": true,
+        "snapshot_mismatches": 0,
+        "total_diff_cells": 0,
+        "zero_drift": true
+      },
+      "parity_sec": 20.5922,
+      "pointer_flip_ms": 9.6745,
+      "snapshot_id": "snap_6374c42f1107492b",
+      "stage_sec": 47.7355,
+      "staged_rows": 578760,
+      "upserted_rows": 578760
+    },
+    "quarantine_evidence_dir": null,
+    "rollback_result": null,
+    "run_id": "run_ffaa8c226a5b",
+    "skipped_nodes": [],
+    "snapshot_id": "snap_6374c42f1107492b",
+    "status": "succeeded"
+  }
+}
