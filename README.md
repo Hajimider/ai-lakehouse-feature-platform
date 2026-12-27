@@ -26,25 +26,19 @@ NYC TLC 2024 Q1 湖仓批处理、8 项质量门禁自动回滚、Point-in-Time 
 
 系统设计约束与实现口径见 [docs/architecture_spec.md](docs/architecture_spec.md)。
 
+<p align="center">
+  <img src="docs/portal_overview.png" width="100%" alt="AI Lakehouse Feature Platform 门户总览：五层湖仓记录规模与物理体积、不可变快照元数据清单、Top10 上车区域分布及 10 节点 DAG 拓扑" />
+</p>
+
+> **01 · 湖仓分层与拓扑（在线门户首屏）** — 顶栏汇总 5 项核心 KPI（原始行程 `9,554,778`、清洗保留 `9,415,352` / 隔离 `139,426` 100% 守恒、特征键 `578,760`、全量 Parity `0` 差异与 `max_err 5.33e-15`、PG 18 点查 `p95 = 12.86 ms`），并显式标注当前快照号 `snap_6374c42f1107492b` 与离线静态交互状态。中段以对数柱状图与 `MB (10⁶ B)` 物理体积图并列对照五层规模（Bronze `826.9 MB` / Silver `890.5 MB` / Quarantine `12.2 MB` / Gold `11.4 MB` / Offline `18.6 MB`），辅以不可变快照元数据清单（`generation = 1`、文件级 `Gini = 0`、`Top10 = 100%`）和 DQ07 Top10 区域分布（`37.78% / ≤ 75%`，最大区 `Z-161` `453.8k` 行）。底部交互式 10 节点 DAG 展示 `discover → audit` 主链路（全绿 `109.74 s`）及 `quality` / `parity` 两条失败自动回滚分支，与仓库内 Airflow / Prefect 导出器保持一对一映射。
+
 ## 系统架构流程
 
-```mermaid
-flowchart LR
-    RAW["NYC TLC 2024 Q1<br/>14 Parquet · 9,554,778 行"] --> BRONZE["Bronze 原始层<br/>DuckDB + PyArrow"]
-    BRONZE --> DQ{"DQ01–DQ08 质量门禁<br/>冻结基线 v1.0.0"}
-    DQ -->|"异常或注入故障"| RB["Quarantined Rollback<br/>fs.release_head 零污染"]
-    DQ -->|"8 / 8 通过"| SPLIT["清洗与隔离分流<br/>守恒零丢失"]
-    SPLIT --> SILVER["Silver 清洗层<br/>9,415,352 行"]
-    SPLIT --> QUAR["Quarantine 隔离层<br/>139,426 行"]
-    SILVER --> GOLD["Gold 区-小时聚合<br/>578,495 行"]
-    GOLD --> PIT["AS-OF 半开窗口特征<br/>578,760 键 × 15 维"]
-    PIT --> PG["PostgreSQL 18 在线库<br/>O(1) 头指针切换"]
-    PIT -. "FULL OUTER JOIN 对齐<br/>max err 5.33e-15" .-> PG
-    PG --> API["FastAPI 在线服务<br/>/v1/features/online"]
-    PG --> SNAP["portal_snapshot.json<br/>脱敏 8 键白名单"]
-    SNAP --> PORTAL["Apache ECharts 双模门户<br/>portal/index.html"]
-    API -. "在线模式实时探测" .-> PORTAL
-```
+<p align="center">
+  <img src="docs/architecture_flow.png" width="100%" alt="AI Lakehouse Feature Platform 端到端架构与质量门禁流程图：从 NYC TLC 2024 Q1 原始 Parquet 入湖、DQ01–DQ08 质量门禁与双故障回滚分支，到守恒分层、168h 扩展网格独立参考路径与 FULL OUTER JOIN 全量对齐，再经 PG 18 O(1) 发布头进入 FastAPI 与双模 ECharts 门户" />
+</p>
+
+<p align="center"><sub>从 NYC TLC 2024 Q1 全量入湖（9,554,778 行）到 PostgreSQL 18 <code>O(1)</code> 发布头切换（9.67 ms）与双模 ECharts 门户的端到端数据流、质量门禁与零污染回滚架构。</sub></p>
 
 ## 全量基准结果
 
@@ -78,16 +72,34 @@ flowchart LR
 
 在线演示直达：[**https://hajimider.github.io/ai-lakehouse-feature-platform/**](https://hajimider.github.io/ai-lakehouse-feature-platform/)
 
-监控门户支持双模自动切换：通过 GitHub Pages 或 `file://` 打开时进入离线快照模式（只读取内联脱敏聚合指标）；通过 FastAPI 同源 HTTP(S) 打开时，前端以 1500 ms 超时探测 `GET /healthz`，连通后自动切换到在线 API 模式并启用实时调试表单。
+监控门户支持双模自动切换：通过 GitHub Pages 或 `file://` 打开时进入离线快照模式（只读取内联脱敏聚合指标）；通过 FastAPI 同源 HTTP(S) 打开时，前端以 1500 ms 超时探测 `GET /healthz`，连通后自动切换到在线 API 模式并启用实时调试表单。首屏视图 **01 · 湖仓分层与拓扑** 已置于页首，其余三个视图如下：
 
-<p align="center">
-  <img src="docs/portal_overview.png" width="49%" alt="湖仓分层规模与 10 节点 DAG 拓扑" />
-  <img src="docs/portal_quality.png" width="49%" alt="8 项质量门禁与双故障注入回滚核验" />
-</p>
-<p align="center">
-  <img src="docs/portal_parity.png" width="49%" alt="19 列逐列误差与表级/字段级血缘图" />
-  <img src="docs/portal_benchmark.png" width="49%" alt="PG 18 点查延迟分位与在线 API 工作台" />
-</p>
+<table width="100%">
+  <tr>
+    <td>
+      <img src="docs/portal_quality.png" width="100%" style="height: auto;" alt="02 质量门禁与回滚：DQ01–DQ08 阈值占界与下限达标率、隔离层异常分类计数、8 项审计明细表及双故障注入零污染指纹核验" />
+      <br />
+      <strong>02 · 质量门禁与回滚（DQ01–DQ08 与双故障注入核验）</strong><br />
+      以 <code>100% 边界</code> 虚线直观展示 8 项规则的阈值占界与下限达标率（<code>8 / 8 PASS</code>，其中 DQ02 负车费占界 <code>28.59%</code>、DQ07 区域集中度占界 <code>50.37%</code>、DQ04 日均单量达标 <code>100% ≥ 80%</code>），右侧对数柱状图拆解 <code>139,426</code> 条隔离记录分布（负车费 <code>136,567</code>、其他规则 <code>2,790</code>、超 24 h 行程 <code>48</code>、跨季越界 <code>21</code>、关键列空值 <code>0</code>）。中段审计明细表固化规则版本 <code>v1.0.0</code> 与冻结基线 <code>frozen_nyc_tlc_2024_q1_v1</code>，确保每次批处理可追溯、可复核。底部双故障演练看板并列对比「坏批拦截（<code>quarantined_rollback</code>）」与「UPSERT 后提交前抛错（<code>PreCommitInjectedError</code>）」，验证回滚动作均为 <code>idempotent_noop</code>、在线命中坏批 <code>0</code> 行，且演练前/后三态指纹（<code>head_snapshot_id</code>、<code>generation = 1</code>、<code>578,760</code> 行与三组有序摘要）逐字一致（<code>zero_contamination = true</code>）。
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/portal_parity.png" width="100%" style="height: auto;" alt="03 AS-OF 对齐与血缘：全量 578,760 键 19 列最大绝对误差偏移对数图、可切换表级/字段级 DAG 血缘拓扑与 19 列逐列核验明细表" />
+      <br />
+      <strong>03 · AS-OF 对齐与血缘（19 列全量 Parity 与可切换溯源图）</strong><br />
+      在严格半开时间窗 <code>[event_ts - W, event_ts)</code> 与可见性约束 <code>available_ts &lt; event_ts</code> 下，以偏移对数图呈现在线/离线 <code>FULL OUTER JOIN</code> 对齐结果：全部 <code>578,760</code> 个键中 <code>16</code> 列最大绝对误差严格为 <code>0</code>，仅 3 列浮点均值存在 IEEE-754 累加残差（<code>tip_1h = 5.33e-15</code>、<code>tip_24h = 6.66e-16</code>、<code>tip_7d = 1.11e-16</code>），距 <code>1e-9</code> 容差红线超过 5 个数量级。中段交互式血缘图内置「<code>表级血缘</code> / <code>字段级溯源</code>」双态切换按钮，清晰刻画 <code>source.nyc_tlc → lake.bronze → silver/quarantine → gold → offline_pit → fs.zone_online</code> 的端到端流向，面试演示时可直接下钻至单字段反向链路。底部 19 列核验明细表按整数计数、覆盖标志、时间基准与浮点特征分类，确认差异单元与 NULL 错位均为 <code>0</code>。
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/portal_benchmark.png" width="100%" style="height: auto;" alt="04 压测与 API 工作台：PG 18 长连接延迟分位与 SLO 15ms 基准线、全量流水线耗时拆解、交互式在线 API 调试表单、FastAPI 路由契约与 Iceberg/Spark SQL 映射摘要" />
+      <br />
+      <strong>04 · 压测与 API 工作台（PG 18 SLO 验证与在线调试表单）</strong><br />
+      顶栏 6 张 KPI 卡与分位柱状图完整呈现同机 HTTP 长连接 <code>10,000</code> 次压测结果：吞吐量 <code>1,190.42 RPS</code>、<code>p50 = 7.89 ms</code>、<code>p95 = 12.86 ms</code>（稳过 <code>SLO 15 ms</code> 红线）、<code>p99 = 16.46 ms</code>、冷启动首查 <code>27.67 ms</code>、错误率 <code>0%</code>；右侧耗时拆解将全量 <code>109.74 s</code> 划分为 Stage 暂存与 UPSERT（<code>47.74 s</code>）、清洗/聚合/PIT/审计（<code>41.41 s</code>）和全量 Parity（<code>20.59 s</code>），并标注 <code>O(1)</code> 指针切换仅 <code>9.67 ms</code>。中段「在线 API 实时调试工作台」支持输入 <code>request_id</code>、<code>pu_location_id (1–265)</code> 与带时区 <code>event_ts</code>，在离线模式生成请求预览与一键「<code>复制 cURL 命令</code>」，连接同源 FastAPI 后自动解锁 <code>POST /v1/features/online</code> 等 3 条实时查询。底部并列 FastAPI 4 条路由契约（含 <code>no-store</code> 响应头与批量上限 <code>256</code>）及 <code>sql/002_iceberg_spark_mapping.sql</code> 映射摘要，兼顾服务交付与湖仓跨引擎演进。
+    </td>
+  </tr>
+</table>
 
 ## 数据质量与回滚演练
 
@@ -172,6 +184,8 @@ ai-lakehouse-feature-platform/
 │   └── benchmark_full.json          # PG 18 同机 10,000 次压测报告
 ├── docs/
 │   ├── architecture_spec.md         # 架构约束与契约文档
+│   ├── architecture_flow.svg        # 端到端架构与质量门禁矢量流程图
+│   ├── architecture_flow.png        # 架构流程图 2× 高清渲染稿
 │   └── portal_*.png                 # 门户四个视图实拍截图
 ├── portal/
 │   └── index.html                   # 单文件双模 Apache ECharts 监控门户
