@@ -4,14 +4,15 @@
 
 NYC TLC 2024 Q1 湖仓批处理、8 项质量门禁自动回滚、Point-in-Time 特征平台与元数据监控系统
 
+[![Live Portal](https://img.shields.io/badge/Live%20Portal-GitHub%20Pages-222222?logo=githubpages&logoColor=white)](https://hajimider.github.io/ai-lakehouse-feature-platform/)
 [![Python](https://img.shields.io/badge/Python-3.10+-38BDF8?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![DuckDB](https://img.shields.io/badge/DuckDB-1.1+-FBBF24?style=flat-square)](requirements.txt)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-3B82F6?style=flat-square&logo=postgresql&logoColor=white)](sql/001_postgres_schema.sql)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-34D399?style=flat-square&logo=fastapi&logoColor=white)](src/lake/api/app.py)
-[![ECharts](https://img.shields.io/badge/Apache%20ECharts-5.5.1-A78BFA?style=flat-square)](portal/index.html)
+[![ECharts](https://img.shields.io/badge/Apache%20ECharts-5.5.1-A78BFA?style=flat-square)](https://hajimider.github.io/ai-lakehouse-feature-platform/)
 [![Tests](https://img.shields.io/badge/pytest-21%20passed-34D399?style=flat-square)](tests/)
 
-[背景与工程目标](#背景与工程目标) · [全量基准结果](#全量基准结果) · [门户预览](#门户预览) · [数据质量与回滚演练](#数据质量与回滚演练) · [AS-OF 语义与边界修复案例](#as-of-语义与边界修复案例) · [在线服务与 API 契约](#在线服务与-api-契约) · [快速复现](#快速复现)
+[在线静态门户](https://hajimider.github.io/ai-lakehouse-feature-platform/) · [背景与工程目标](#背景与工程目标) · [系统架构流程](#系统架构流程) · [全量基准结果](#全量基准结果) · [门户预览](#门户预览) · [数据质量与回滚演练](#数据质量与回滚演练) · [AS-OF 语义与边界修复案例](#as-of-语义与边界修复案例) · [在线服务与 API 契约](#在线服务与-api-契约) · [快速复现](#快速复现)
 
 </div>
 
@@ -24,6 +25,26 @@ NYC TLC 2024 Q1 湖仓批处理、8 项质量门禁自动回滚、Point-in-Time 
 本项目面向 NYC TLC 2024 Q1 全量数据（14 个 Parquet 文件，9,554,778 笔原始行程，只读源数据），以 DuckDB + PyArrow 执行湖仓分层批处理，以 PostgreSQL 18 承载在线特征表与快照头指针，并通过 FastAPI 对外提供实时点查、快照元数据与表/字段级血缘查询接口。同时提供纯标准库编译脚本 [scripts/build_portal.py](scripts/build_portal.py)，生成单文件双模交互监控门户 [portal/index.html](portal/index.html)。
 
 系统设计约束与实现口径见 [docs/architecture_spec.md](docs/architecture_spec.md)。
+
+## 系统架构流程
+
+```mermaid
+flowchart LR
+    RAW["NYC TLC 2024 Q1<br/>14 Parquet · 9,554,778 行"] --> BRONZE["Bronze 原始层<br/>DuckDB + PyArrow"]
+    BRONZE --> DQ{"DQ01–DQ08 质量门禁<br/>冻结基线 v1.0.0"}
+    DQ -->|"异常或注入故障"| RB["Quarantined Rollback<br/>fs.release_head 零污染"]
+    DQ -->|"8 / 8 通过"| SPLIT["清洗与隔离分流<br/>守恒零丢失"]
+    SPLIT --> SILVER["Silver 清洗层<br/>9,415,352 行"]
+    SPLIT --> QUAR["Quarantine 隔离层<br/>139,426 行"]
+    SILVER --> GOLD["Gold 区-小时聚合<br/>578,495 行"]
+    GOLD --> PIT["AS-OF 半开窗口特征<br/>578,760 键 × 15 维"]
+    PIT --> PG["PostgreSQL 18 在线库<br/>O(1) 头指针切换"]
+    PIT -. "FULL OUTER JOIN 对齐<br/>max err 5.33e-15" .-> PG
+    PG --> API["FastAPI 在线服务<br/>/v1/features/online"]
+    PG --> SNAP["portal_snapshot.json<br/>脱敏 8 键白名单"]
+    SNAP --> PORTAL["Apache ECharts 双模门户<br/>portal/index.html"]
+    API -. "在线模式实时探测" .-> PORTAL
+```
 
 ## 全量基准结果
 
@@ -55,7 +76,9 @@ NYC TLC 2024 Q1 湖仓批处理、8 项质量门禁自动回滚、Point-in-Time 
 
 ## 门户预览
 
-监控门户支持双模自动切换：通过 `file://` 打开时进入离线快照模式（只读取内联脱敏聚合指标）；通过 FastAPI 同源 HTTP(S) 打开时，前端以 1500 ms 超时探测 `GET /healthz`，连通后自动切换到在线 API 模式并启用实时调试表单。
+在线演示直达：[**https://hajimider.github.io/ai-lakehouse-feature-platform/**](https://hajimider.github.io/ai-lakehouse-feature-platform/)
+
+监控门户支持双模自动切换：通过 GitHub Pages 或 `file://` 打开时进入离线快照模式（只读取内联脱敏聚合指标）；通过 FastAPI 同源 HTTP(S) 打开时，前端以 1500 ms 超时探测 `GET /healthz`，连通后自动切换到在线 API 模式并启用实时调试表单。
 
 <p align="center">
   <img src="docs/portal_overview.png" width="49%" alt="湖仓分层规模与 10 节点 DAG 拓扑" />
