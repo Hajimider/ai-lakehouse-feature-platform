@@ -421,6 +421,52 @@
     white-space: pre;
   }
   .sql-block { max-height: 280px; }
+  .api-result {
+    background: #061016;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    max-height: 330px;
+    overflow-y: auto;
+  }
+  .api-result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: rgba(15, 36, 48, 0.85);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .api-result-head strong { color: var(--text-primary); }
+  .api-kv-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .api-kv-table thead th {
+    text-align: left;
+    padding: 7px 12px;
+    background: var(--surface-0);
+    color: var(--text-muted);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .api-kv-table tbody td {
+    padding: 7px 12px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.08);
+    color: var(--text-secondary);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .api-kv-table tbody td.type-cell { color: var(--sky); }
+  .api-kv-table tbody tr:last-child td { border-bottom: none; }
 
   .contract-note {
     font-size: 12px;
@@ -465,7 +511,7 @@
           </svg>
           <div>
             <h1 class="brand-title">AI Lakehouse Feature Platform <span class="tag mint">FULL · Q1 2024</span></h1>
-            <p class="brand-sub">湖仓批处理 · 8 项质量门禁与自动回滚 · Point-in-Time 在线/离线特征平台 · 元数据监控台</p>
+            <p class="brand-sub">本地单机湖仓批处理与 PIT 特征工程原型（DuckDB + PyArrow + PG 18）· 8 项质量门禁与元数据监控</p>
           </div>
         </div>
         <div class="status-strip">
@@ -478,7 +524,7 @@
       <nav class="tabs" role="tablist" aria-label="监控视图切换">
         <button class="tab-btn active" role="tab" data-tab="overview" aria-selected="true"><span class="idx">01</span>湖仓分层与拓扑</button>
         <button class="tab-btn" role="tab" data-tab="quality" aria-selected="false"><span class="idx">02</span>质量门禁与回滚</button>
-        <button class="tab-btn" role="tab" data-tab="parity" aria-selected="false"><span class="idx">03</span>AS-OF 对齐与血缘</button>
+        <button class="tab-btn" role="tab" data-tab="parity" aria-selected="false"><span class="idx">03</span>AS-OF 对齐与依赖图</button>
         <button class="tab-btn" role="tab" data-tab="benchmark" aria-selected="false"><span class="idx">04</span>压测与 API 工作台</button>
       </nav>
     </div>
@@ -516,7 +562,7 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">不可变快照五层元数据清单</h2>
+              <h2 class="card-title">五层快照目录元数据清单</h2>
               <p class="card-desc" id="snapshotMetaDesc">—</p>
             </div>
             <span class="tag violet" id="genTag">generation = 1</span>
@@ -546,7 +592,7 @@
               <tbody id="layersTableBody"></tbody>
             </table>
           </div>
-          <p class="contract-note">注：全量快照每层归并写入单个不可变 Snappy Parquet 分片（file_count = 1），故文件级 Gini = 0.0、Top10 占比 = 100.0%；若接入多分区小文件输入，监控模块自动计算跨文件体积倾斜度。</p>
+          <p class="contract-note">注：全量快照每层合并为单个不可变 Snappy Parquet 分片（file_count = 1），故 Gini = 0.0、Top10 = 100.0% 属单文件布局结果，不代表完成了多分区倾斜治理或优化。</p>
         </div>
 
         <div class="card">
@@ -565,12 +611,12 @@
         <div class="card-head">
           <div>
             <h2 class="card-title">10 节点可重入批处理 DAG 与失败回滚分支</h2>
-            <p class="card-desc">主链路按检查点顺序执行；任一质量门禁或全量 Parity 校验失败即转入 quarantine_rollback，保持在线头指针不变</p>
+            <p class="card-desc">主链路按检查点顺序执行；任一质量门禁、全量 Parity 校验或发布阶段失败即转入 quarantine_rollback，保持在线头指针不变</p>
           </div>
-          <span class="tag" id="dagRuntimeTag">全链路 —</span>
+          <span class="tag" id="dagRuntimeTag">流程耗时 —</span>
         </div>
         <div class="chart-box dag" id="chartDag"></div>
-        <p class="contract-note">编排导出契约：仓库内提供 Airflow 与 Prefect 双格式拓扑导出器（src/lake/orchestration/exporters.py），与上方 10 个执行节点及失败回滚分支保持一对一映射。</p>
+        <p class="contract-note">编排导出契约：仓库内导出器（src/lake/orchestration/exporters.py）仅导出内存工作流规格，可选生成原生对象，未部署调度（不向磁盘写出模板文件；trigger_from 覆盖 quality / parity / publish）。</p>
       </div>
     </section>
 
@@ -593,12 +639,13 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">异常记录分类计数（隔离层与边界审计）</h2>
-              <p class="card-desc">统计维度覆盖关键列空值、负车费、超 24 小时行程与跨季越界行程</p>
+              <h2 class="card-title">DQ 规则命中计数（非互斥）</h2>
+              <p class="card-desc">统计 DQ01 / DQ02 / DQ03 / DQ08 各自命中的记录数；规则间存在重叠，不与隔离总行数做朴素相减</p>
             </div>
             <span class="tag rose" id="quarRowsTag">隔离 —</span>
           </div>
           <div class="chart-box tall" id="chartAnomalyBreakdown"></div>
+          <p class="contract-note">注：Quarantine 隔离层共 139,426 行；DQ02/DQ03/DQ08 三项规则非互斥（存在 3 条重叠记录：负车费∩超 24h 2 条、负车费∩跨季越界 1 条），其余隔离原因按并集实算为 2,793 条。</p>
         </div>
       </div>
 
@@ -606,7 +653,7 @@
         <div class="card-head">
           <div>
             <h2 class="card-title">8 项数据质量规则审计明细表</h2>
-            <p class="card-desc">候选 Bronze 批次进入 Silver/Gold 前完成评估，规则版本号与阈值摘要随快照固化</p>
+            <p class="card-desc">暂存 Silver/Quarantine 后、生成 Gold 前对 Bronze 执行 DQ（classify → quality → gold），规则版本号与阈值摘要随快照固化</p>
           </div>
           <span class="tag" id="dqVersionTag">rule_version v1.0.0</span>
         </div>
@@ -640,8 +687,8 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">双故障注入与零污染回滚演练核验</h2>
-            <p class="card-desc">分别模拟坏批次触发质量门禁拦截、以及 UPSERT 完成后提交前抛错，校验演练前后表摘要与头指针完全一致</p>
+            <h2 class="card-title">异常批次拦截与事务回滚核验</h2>
+            <p class="card-desc">分别模拟坏批次触发质量门禁拦截、以及 UPSERT 完成后提交前抛错，校验测试前后表行数、摘要与头指针一致</p>
           </div>
           <span class="tag mint" id="zeroContamTag">zero_contamination = true</span>
         </div>
@@ -691,12 +738,12 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">表级与字段级 DAG 血缘拓扑</h2>
-            <p class="card-desc">支持切换表级数据流与字段级逆向溯源链路（例如 <span class="mono">online.mean_fare_24h → gold.fare_sum → silver.fare_amount → bronze.fare_amount</span>）</p>
+            <h2 class="card-title">表级与字段级 DAG 依赖关系图</h2>
+            <p class="card-desc">支持切换表级数据流与字段级上游来源（例如 <span class="mono">online.mean_fare_24h → gold.fare_sum → silver.fare_amount → bronze.fare_amount</span>）</p>
           </div>
-          <div class="seg-group" role="group" aria-label="血缘粒度切换">
-            <button class="seg-btn active" data-lineage="table">表级血缘</button>
-            <button class="seg-btn" data-lineage="column">字段级溯源</button>
+          <div class="seg-group" role="group" aria-label="依赖粒度切换">
+            <button class="seg-btn active" data-lineage="table">表级依赖</button>
+            <button class="seg-btn" data-lineage="column">字段级依赖</button>
           </div>
         </div>
         <div class="chart-box lineage" id="chartLineage"></div>
@@ -749,7 +796,7 @@
               <h2 class="card-title">PG 18 同机长连接点查延迟分位（ms）</h2>
               <p class="card-desc" id="benchDesc">—</p>
             </div>
-            <span class="tag mint">p95 达标 (≤ 15 ms)</span>
+            <span class="tag mint">低于本地预算 (≤ 15 ms)</span>
           </div>
           <div class="chart-box" id="chartBenchLatency"></div>
         </div>
@@ -769,8 +816,8 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">在线 API 实时调试工作台</h2>
-            <p class="card-desc" id="apiModeHint">检测同源 GET /healthz（1500 ms 超时）后自动解锁在线点查与元数据实时读取</p>
+            <h2 class="card-title">本地 API 调试工作台</h2>
+            <p class="card-desc" id="apiModeHint">检测同源 GET /healthz（1500 ms 超时）后自动解锁本地点查与元数据读取</p>
           </div>
           <span class="tag offline" id="apiBadge">静态预览 / 可复制 cURL</span>
         </div>
@@ -795,7 +842,7 @@
           <button class="btn" id="btnLineage">GET /v1/lineage/graph</button>
           <button class="btn ghost" id="btnCopyCurl">复制 cURL 命令</button>
         </div>
-        <pre class="code-block" id="apiOutput"></pre>
+        <div class="api-result" id="apiOutput"></div>
       </div>
 
       <div class="grid-2">
@@ -866,7 +913,7 @@
     <span class="mono" id="footerMeta">—</span>
   </footer>
 
-  <script id="portal-data" type="application/json">{"schema_version":"1.0.0","mode":"full","generated_at":"2026-12-26T18:06:04.307421Z","snapshot_id":"snap_6374c42f1107492b","source_meta":{"source_files":14,"baseline_source":"frozen_nyc_tlc_2024_q1_v1","coverage_days":91.0,"generation":1,"pipeline_elapsed_sec":109.742,"stage_sec":47.7355,"parity_sec":20.5922,"other_sec":41.4143,"pointer_flip_ms":9.6745,"staged_rows":578760,"upserted_rows":578760,"executed_nodes":["discover","bronze","classify","quality","gold","offline","stage_online","parity","publish","audit"],"batch_id_prefix":"4c7f132f629ce32f","run_id":"run_ffaa8c226a5b"},"layers":[{"key":"bronze","label":"Bronze 原始层","color":"#38BDF8","row_count":9554778,"file_count":1,"total_bytes":826849083,"total_mb":826.85,"mean_bytes":826849083.0,"gini":0.0,"top10_share":1.0},{"key":"silver","label":"Silver 清洗层","color":"#34D399","row_count":9415352,"file_count":1,"total_bytes":890513274,"total_mb":890.51,"mean_bytes":890513274.0,"gini":0.0,"top10_share":1.0},{"key":"quarantine","label":"Quarantine 隔离层","color":"#FB7185","row_count":139426,"file_count":1,"total_bytes":12150159,"total_mb":12.15,"mean_bytes":12150159.0,"gini":0.0,"top10_share":1.0},{"key":"gold","label":"Gold 聚合层","color":"#FBBF24","row_count":578495,"file_count":1,"total_bytes":11373099,"total_mb":11.37,"mean_bytes":11373099.0,"gini":0.0,"top10_share":1.0},{"key":"offline","label":"Offline PIT 特征表","color":"#A78BFA","row_count":578760,"file_count":1,"total_bytes":18653982,"total_mb":18.65,"mean_bytes":18653982.0,"gini":0.0,"top10_share":1.0}],"top10_zones":[{"pu_location_id":161,"count":453826},{"pu_location_id":237,"count":439139},{"pu_location_id":132,"count":429746},{"pu_location_id":236,"count":416509},{"pu_location_id":162,"count":336460},{"pu_location_id":230,"count":331570},{"pu_location_id":186,"count":319706},{"pu_location_id":142,"count":316314},{"pu_location_id":138,"count":284362},{"pu_location_id":239,"count":281730}],"dq":{"rule_version":"v1.0.0","passed":true,"passed_count":8,"total_rules":8,"quarantine_rows":139426,"rollback_status":"verified_zero_contamination","fault_injection_verified":true,"zero_contamination":true,"rules":[{"rule_id":"DQ01","name":"主键/时间空值率","desc":"上车区 ID、上车时间、下车时间并集空值率","unit":"pct","comparator":"<=","measured_value":0.0,"threshold":0.001,"passed":true,"status":"passed","util_pct":0.0,"evidence_text":"关键列空值并集 0 / 9,554,778 行"},{"rule_id":"DQ02","name":"负车费占比","desc":"fare_amount < 0 的非空有限值记录占比","unit":"pct","comparator":"<=","measured_value":0.014293058404915321,"threshold":0.05,"passed":true,"status":"passed","util_pct":28.59,"evidence_text":"负车费 136,567 行 (最低 $-999.00)"},{"rule_id":"DQ03","name":"超长行程占比","desc":"行程耗时超过 24 小时 (86,400 s) 占比","unit":"pct","comparator":"<=","measured_value":5.023664600056642e-06,"threshold":0.005,"passed":true,"status":"passed","util_pct":0.1,"evidence_text":"超 24h 共 48 行 (最长 157.6 h)"},{"rule_id":"DQ04","name":"日均单量下限","desc":"候选批日均记录数相对冻结基线比值","unit":"ratio_floor","comparator":">=","measured_value":1.0,"threshold":0.8,"passed":true,"status":"passed","util_pct":100.0,"evidence_text":"日均 104,997.6 行 · 覆盖 91 天"},{"rule_id":"DQ05","name":"Schema 契约差异","desc":"必填列缺失、未审批新列与无损类型不匹配总数","unit":"count","comparator":"==","measured_value":0.0,"threshold":0.0,"passed":true,"status":"passed","util_pct":0.0,"evidence_text":"缺失 0 / 意外列 0 / 类型差异 0"},{"rule_id":"DQ06","name":"区域分布 PSI","desc":"266 桶 (+0.5 拉普拉斯平滑) 群体稳定性指标","unit":"psi","comparator":"<=","measured_value":0.0,"threshold":0.2,"passed":true,"status":"passed","util_pct":0.0,"evidence_text":"266 桶平滑 (+0.5) · PSI = 0.000000"},{"rule_id":"DQ07","name":"Top10 区域集中度","desc":"前 10 个有效上车区合计记录占总行数比例","unit":"pct","comparator":"<=","measured_value":0.37775466892061754,"threshold":0.75,"passed":true,"status":"passed","util_pct":50.37,"evidence_text":"Top10 合计 3,609,362 / 9,554,778 行"},{"rule_id":"DQ08","name":"跨季时间越界率","desc":"上车时间落在 2024 Q1 (America/New_York) 窗口外占比","unit":"pct","comparator":"<=","measured_value":2.1978532625247808e-06,"threshold":0.001,"passed":true,"status":"passed","util_pct":0.22,"evidence_text":"越界 21 行 · 最早 2003-01-01 · 最晚 2024-04-01"}],"anomaly_counts":{"null_union":0,"negative_fare_rows":136567,"over_24h_rows":48,"oob_rows":21}},"fault_injection":{"zero_contamination":true,"dq_drill_failed_rules":["DQ01","DQ02","DQ06","DQ08"],"dq_drill_status":"quarantined_rollback","dq_drill_rollback_action":"idempotent_noop","dq_drill_online_hits":0,"precommit_drill_error":"PreCommitInjectedError: Injected fault after UPSERT and before COMMIT","precommit_drill_status":"failed","precommit_drill_rollback_action":"idempotent_noop","precommit_drill_online_hits":0,"fingerprints":{"before":{"generation":1,"gold_ordered_digest":"a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8","head_snapshot_id":"snap_6374c42f1107492b","online_key_set_digest":"7e9494afef6d99dfde3d90d92405d359","online_ordered_digest":"993bd6a6b44992d7b3f0ce9456b33025","online_row_count":578760},"after_dq_drill":{"generation":1,"gold_ordered_digest":"a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8","head_snapshot_id":"snap_6374c42f1107492b","online_key_set_digest":"7e9494afef6d99dfde3d90d92405d359","online_ordered_digest":"993bd6a6b44992d7b3f0ce9456b33025","online_row_count":578760},"after_precommit_drill":{"generation":1,"gold_ordered_digest":"a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8","head_snapshot_id":"snap_6374c42f1107492b","online_key_set_digest":"7e9494afef6d99dfde3d90d92405d359","online_ordered_digest":"993bd6a6b44992d7b3f0ce9456b33025","online_row_count":578760}}},"parity":{"coverage":1.0,"expected_grid_size":578760,"extra_keys":0,"global_max_abs_err":5.329070518200751e-15,"matched_keys":578760,"missing_keys":0,"passed":true,"total_diff_cells":0,"zero_drift":true,"tolerance":1e-09,"column_stats":[{"column":"demand_1h","category":"整数计数","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"demand_24h","category":"整数计数","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"demand_7d","category":"整数计数","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"partial_window_1h","category":"覆盖标志","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"partial_window_24h","category":"覆盖标志","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"partial_window_7d","category":"覆盖标志","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"data_origin_ts","category":"时间基准","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_fare_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_tip_rate_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":5.329070518200751e-15},{"column":"anomaly_ratio_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"heat_percentile_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_fare_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_tip_rate_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":6.661338147750939e-16},{"column":"anomaly_ratio_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"heat_percentile_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_fare_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_tip_rate_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":1.1102230246251565e-16},{"column":"anomaly_ratio_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"heat_percentile_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0}]},"benchmark":{"cold_start_ms":27.674,"concurrency":10,"error_rate":0.0,"p50_ms":7.894,"p95_ms":12.862,"p99_ms":16.457,"passed":true,"sample_size":10000,"throughput_rps":1190.42,"warmup":100,"p95_budget_ms":15.0,"distinct_keys":1000,"wall_sec":8.4,"errors":0,"pool_backend":"postgresql","pool_min_conn":2,"pool_max_conn":16,"cpu_count":12,"platform":"Windows","python_version":"3.10.22"},"dag":{"nodes":[{"id":"discover","label":"discover\n清单扫描","x":60,"y":140,"color":"#38BDF8"},{"id":"bronze","label":"bronze\n原始落盘","x":180,"y":140,"color":"#38BDF8"},{"id":"classify","label":"classify\n清洗/隔离","x":300,"y":140,"color":"#3B82F6"},{"id":"quality","label":"quality\n8 项 DQ 门禁","x":420,"y":140,"color":"#FBBF24"},{"id":"gold","label":"gold\n区-小时聚合","x":540,"y":140,"color":"#34D399"},{"id":"offline","label":"offline\nPIT 离线计算","x":660,"y":140,"color":"#34D399"},{"id":"stage_online","label":"stage_online\nPG18 暂存","x":780,"y":140,"color":"#A78BFA"},{"id":"parity","label":"parity\n全量对齐校验","x":900,"y":140,"color":"#A78BFA"},{"id":"publish","label":"publish\n指针切换","x":1020,"y":140,"color":"#34D399"},{"id":"audit","label":"audit\n审计归档","x":1140,"y":140,"color":"#38BDF8"},{"id":"rollback","label":"quarantine\n自动回滚分支","x":480,"y":280,"color":"#FB7185"}],"edges":[{"source":"discover","target":"bronze"},{"source":"bronze","target":"classify"},{"source":"classify","target":"quality"},{"source":"quality","target":"gold"},{"source":"gold","target":"offline"},{"source":"offline","target":"stage_online"},{"source":"stage_online","target":"parity"},{"source":"parity","target":"publish"},{"source":"publish","target":"audit"},{"source":"quality","target":"rollback","fault":true,"label":"DQ 失败"},{"source":"parity","target":"rollback","fault":true,"label":"对齐失败"}]},"lineage":{"table_nodes":[{"id":"source.nyc_tlc_parquet","label":"source.nyc_tlc\n14 Parquet","layer":"source","x":80,"y":165,"color":"#38BDF8"},{"id":"lake.bronze","label":"lake.bronze\n9,554,778 行","layer":"bronze","x":250,"y":165,"color":"#38BDF8"},{"id":"lake.silver","label":"lake.silver\n9,415,352 行","layer":"silver","x":430,"y":95,"color":"#34D399"},{"id":"lake.quarantine","label":"lake.quarantine\n139,426 行","layer":"quarantine","x":430,"y":240,"color":"#FB7185"},{"id":"lake.gold","label":"lake.gold\n578,495 行","layer":"gold","x":620,"y":165,"color":"#FBBF24"},{"id":"lake.offline_pit_features","label":"lake.offline_pit\n578,760 键","layer":"offline","x":815,"y":165,"color":"#A78BFA"},{"id":"fs.zone_online_features","label":"fs.zone_online\nPG18 在线表","layer":"online","x":1010,"y":165,"color":"#3B82F6"}],"table_edges":[{"source":"source.nyc_tlc_parquet","target":"lake.bronze","expr":"read_parquet + sha256(source_row_id)"},{"source":"lake.bronze","target":"lake.silver","expr":"len(reasons)=0 + NY→UTC + round_cents"},{"source":"lake.bronze","target":"lake.quarantine","expr":"len(reasons)>0 + locatable_anomaly"},{"source":"lake.silver","target":"lake.gold","expr":"GROUP BY (pu_location_id, hour_start)"},{"source":"lake.quarantine","target":"lake.gold","expr":"locatable_anomaly_count 汇总"},{"source":"lake.silver","target":"lake.offline_pit_features","expr":"PIT [event_ts-W, event_ts) & available_ts<event_ts"},{"source":"lake.quarantine","target":"lake.offline_pit_features","expr":"PIT 可定位异常率计算"},{"source":"lake.gold","target":"lake.offline_pit_features","expr":"网格对齐与守恒核对"},{"source":"lake.offline_pit_features","target":"fs.zone_online_features","expr":"COPY 暂存 + UPSERT + FULL OUTER JOIN 校验"}],"col_nodes":[{"id":"b.PULocationID","label":"bronze.\nPULocationID","x":90,"y":70,"color":"#38BDF8"},{"id":"b.pickup_dt","label":"bronze.\npickup_datetime","x":90,"y":150,"color":"#38BDF8"},{"id":"b.dropoff_dt","label":"bronze.\ndropoff_datetime","x":90,"y":230,"color":"#38BDF8"},{"id":"b.fare","label":"bronze.\nfare_amount","x":90,"y":310,"color":"#38BDF8"},{"id":"b.tip","label":"bronze.\ntip_amount","x":90,"y":390,"color":"#38BDF8"},{"id":"s.zone","label":"silver.\npu_location_id","x":310,"y":70,"color":"#34D399"},{"id":"s.pickup_ts","label":"silver.\npickup_ts (UTC)","x":310,"y":150,"color":"#34D399"},{"id":"s.avail_ts","label":"silver.\navailable_ts","x":310,"y":230,"color":"#34D399"},{"id":"s.fare","label":"silver.\nfare_amount","x":310,"y":310,"color":"#34D399"},{"id":"s.tip_rate","label":"silver.\ntip_rate_12","x":310,"y":390,"color":"#34D399"},{"id":"q.locatable","label":"quarantine.\nlocatable_anomaly","x":310,"y":470,"color":"#FB7185"},{"id":"g.demand","label":"gold.\ndemand","x":540,"y":115,"color":"#FBBF24"},{"id":"g.fare_sum","label":"gold.\nfare_sum","x":540,"y":230,"color":"#FBBF24"},{"id":"g.tip_sum","label":"gold.\ntip_rate_sum","x":540,"y":345,"color":"#FBBF24"},{"id":"g.anom_cnt","label":"gold.\nanomaly_count","x":540,"y":455,"color":"#FB7185"},{"id":"o.demand","label":"online.\ndemand_{1h,24h,7d}","x":790,"y":90,"color":"#A78BFA"},{"id":"o.mean_fare","label":"online.\nmean_fare_{1h,24h,7d}","x":790,"y":185,"color":"#3B82F6"},{"id":"o.tip_rate","label":"online.\nmean_tip_rate_{1h,24h,7d}","x":790,"y":280,"color":"#A78BFA"},{"id":"o.anom_ratio","label":"online.\nanomaly_ratio_{1h,24h,7d}","x":790,"y":375,"color":"#FB7185"},{"id":"o.heat_pct","label":"online.\nheat_percentile_{1h,24h,7d}","x":790,"y":470,"color":"#34D399"}],"col_edges":[{"source":"b.PULocationID","target":"s.zone","expr":"CAST AS INT WHERE 1..265"},{"source":"b.pickup_dt","target":"s.pickup_ts","expr":"NY_wall_to_UTC_us"},{"source":"b.dropoff_dt","target":"s.avail_ts","expr":"GREATEST(NY_to_UTC, known_ingest_ts)"},{"source":"b.fare","target":"s.fare","expr":"ROUND(fare_amount, 2) >= 0"},{"source":"b.tip","target":"s.tip_rate","expr":"ROUND(tip_amount / fare_amount, 12)"},{"source":"b.fare","target":"s.tip_rate","expr":"分母 fare_amount > 0"},{"source":"b.fare","target":"q.locatable","expr":"负车费 / 非有限值隔离原因"},{"source":"b.PULocationID","target":"q.locatable","expr":"有效区号 1..265 且时间可解析"},{"source":"s.zone","target":"g.demand","expr":"COUNT(*) BY (zone, hour)"},{"source":"s.pickup_ts","target":"g.demand","expr":"date_trunc('hour', pickup_ts)"},{"source":"s.fare","target":"g.fare_sum","expr":"SUM(fare_amount)"},{"source":"s.tip_rate","target":"g.tip_sum","expr":"SUM(tip_rate_12)"},{"source":"q.locatable","target":"g.anom_cnt","expr":"COUNT(*) FILTER locatable_anomaly"},{"source":"g.demand","target":"o.demand","expr":"PIT 滚动计数 (available_ts < H)"},{"source":"s.avail_ts","target":"o.demand","expr":"可见性门控 available_ts < feature_hour"},{"source":"g.fare_sum","target":"o.mean_fare","expr":"SUM(fare_cents)/100 / demand_W"},{"source":"g.demand","target":"o.mean_fare","expr":"分母 demand_W"},{"source":"g.tip_sum","target":"o.tip_rate","expr":"SUM(tip_rate_12) / valid_tip_cnt"},{"source":"g.anom_cnt","target":"o.anom_ratio","expr":"anomaly / (demand + anomaly)"},{"source":"g.demand","target":"o.anom_ratio","expr":"分母 demand + anomaly"},{"source":"o.demand","target":"o.heat_pct","expr":"(RANK() OVER hour ORDER BY demand ASC - 1) / 264"}]},"iceberg_sql":"-- Iceberg DDL & Spark SQL Mapping Script (Spec Section 6)\n-- Execute in a Spark session configured with Iceberg SparkCatalog `local`.\n-- Input Parquet files are projected from a verified manifest into `work/spark_input/`.\n\nSET spark.sql.session.timeZone=UTC;\n\nCREATE NAMESPACE IF NOT EXISTS local.feature_lab;\n\nCREATE OR REPLACE TABLE local.feature_lab.bronze USING iceberg\nAS SELECT * FROM parquet.`work/spark_input/bronze`;\n\nCREATE OR REPLACE TABLE local.feature_lab.silver USING iceberg\nPARTITIONED BY (days(pickup_ts))\nAS SELECT * FROM parquet.`work/spark_input/silver`;\n\nCREATE OR REPLACE TABLE local.feature_lab.quarantine USING iceberg\nAS SELECT * FROM parquet.`work/spark_input/quarantine`;\n\nCREATE OR REPLACE TABLE local.feature_lab.gold USING iceberg\nPARTITIONED BY (days(hour_start))\nAS SELECT * FROM parquet.`work/spark_input/gold`;\n\n-- Verification 1: Gold zone-hour count and total demand per business snapshot\nSELECT snapshot_id, COUNT(*) AS zone_hours, SUM(demand) AS trips\nFROM local.feature_lab.gold\nGROUP BY snapshot_id;\n\n-- Verification 2: Native Iceberg snapshots for Gold table\nSELECT snapshot_id, parent_id, committed_at\nFROM local.feature_lab.gold.snapshots\nORDER BY committed_at DESC;\n\n-- Verification 3: Row conservation & revenue alignment across Bronze, Silver, Quarantine, Gold\nSELECT\n    (SELECT COUNT(*) FROM local.feature_lab.bronze) AS bronze_rows,\n    (SELECT COUNT(*) FROM local.feature_lab.silver) AS silver_rows,\n    (SELECT COUNT(*) FROM local.feature_lab.quarantine) AS quarantine_rows,\n    (SELECT SUM(demand) FROM local.feature_lab.gold) AS gold_demand_sum,\n    (SELECT ROUND(SUM(fare_amount), 2) FROM local.feature_lab.silver) AS silver_fare_sum,\n    (SELECT ROUND(SUM(fare_sum), 2) FROM local.feature_lab.gold) AS gold_fare_sum;"}</script>
+  <script id="portal-data" type="application/json">{"schema_version":"1.0.0","mode":"full","generated_at":"2026-12-26T18:06:04.307421Z","snapshot_id":"snap_6374c42f1107492b","source_meta":{"source_files":14,"baseline_source":"frozen_nyc_tlc_2024_q1_v1","coverage_days":91.0,"generation":1,"pipeline_elapsed_sec":109.742,"stage_sec":47.7355,"parity_sec":20.5922,"other_sec":41.4143,"pointer_flip_ms":9.6745,"staged_rows":578760,"upserted_rows":578760,"executed_nodes":["discover","bronze","classify","quality","gold","offline","stage_online","parity","publish","audit"],"batch_id_prefix":"4c7f132f629ce32f","run_id":"run_ffaa8c226a5b"},"layers":[{"key":"bronze","label":"Bronze 原始层","color":"#38BDF8","row_count":9554778,"file_count":1,"total_bytes":826849083,"total_mb":826.85,"mean_bytes":826849083.0,"gini":0.0,"top10_share":1.0},{"key":"silver","label":"Silver 清洗层","color":"#34D399","row_count":9415352,"file_count":1,"total_bytes":890513274,"total_mb":890.51,"mean_bytes":890513274.0,"gini":0.0,"top10_share":1.0},{"key":"quarantine","label":"Quarantine 隔离层","color":"#FB7185","row_count":139426,"file_count":1,"total_bytes":12150159,"total_mb":12.15,"mean_bytes":12150159.0,"gini":0.0,"top10_share":1.0},{"key":"gold","label":"Gold 聚合层","color":"#FBBF24","row_count":578495,"file_count":1,"total_bytes":11373099,"total_mb":11.37,"mean_bytes":11373099.0,"gini":0.0,"top10_share":1.0},{"key":"offline","label":"Offline PIT 特征表","color":"#A78BFA","row_count":578760,"file_count":1,"total_bytes":18653982,"total_mb":18.65,"mean_bytes":18653982.0,"gini":0.0,"top10_share":1.0}],"top10_zones":[{"pu_location_id":161,"count":453826},{"pu_location_id":237,"count":439139},{"pu_location_id":132,"count":429746},{"pu_location_id":236,"count":416509},{"pu_location_id":162,"count":336460},{"pu_location_id":230,"count":331570},{"pu_location_id":186,"count":319706},{"pu_location_id":142,"count":316314},{"pu_location_id":138,"count":284362},{"pu_location_id":239,"count":281730}],"dq":{"rule_version":"v1.0.0","passed":true,"passed_count":8,"total_rules":8,"quarantine_rows":139426,"rollback_status":"verified_zero_contamination","fault_injection_verified":true,"zero_contamination":true,"rules":[{"rule_id":"DQ01","name":"主键/时间空值率","desc":"上车区 ID、上车时间、下车时间并集空值率","unit":"pct","comparator":"<=","measured_value":0.0,"threshold":0.001,"passed":true,"status":"passed","util_pct":0.0,"evidence_text":"关键列空值并集 0 / 9,554,778 行"},{"rule_id":"DQ02","name":"负车费占比","desc":"fare_amount < 0 的非空有限值记录占比","unit":"pct","comparator":"<=","measured_value":0.014293058404915321,"threshold":0.05,"passed":true,"status":"passed","util_pct":28.59,"evidence_text":"负车费 136,567 行 (最低 $-999.00)"},{"rule_id":"DQ03","name":"超长行程占比","desc":"行程耗时超过 24 小时 (86,400 s) 占比","unit":"pct","comparator":"<=","measured_value":5.023664600056642e-06,"threshold":0.005,"passed":true,"status":"passed","util_pct":0.1,"evidence_text":"超 24h 共 48 行 (最长 157.6 h)"},{"rule_id":"DQ04","name":"日均单量下限","desc":"候选批日均记录数相对冻结基线比值","unit":"ratio_floor","comparator":">=","measured_value":1.0,"threshold":0.8,"passed":true,"status":"passed","util_pct":100.0,"evidence_text":"日均 104,997.6 行 · 覆盖 91 天"},{"rule_id":"DQ05","name":"Schema 契约差异","desc":"必填列缺失、未审批新列与无损类型不匹配总数","unit":"count","comparator":"==","measured_value":0.0,"threshold":0.0,"passed":true,"status":"passed","util_pct":0.0,"evidence_text":"缺失 0 / 意外列 0 / 类型差异 0"},{"rule_id":"DQ06","name":"区域分布 PSI","desc":"266 桶 (+0.5 拉普拉斯平滑) 群体稳定性指标","unit":"psi","comparator":"<=","measured_value":0.0,"threshold":0.2,"passed":true,"status":"passed","util_pct":0.0,"evidence_text":"266 桶平滑 (+0.5) · PSI = 0.000000"},{"rule_id":"DQ07","name":"Top10 区域集中度","desc":"前 10 个有效上车区合计记录占总行数比例","unit":"pct","comparator":"<=","measured_value":0.37775466892061754,"threshold":0.75,"passed":true,"status":"passed","util_pct":50.37,"evidence_text":"Top10 合计 3,609,362 / 9,554,778 行"},{"rule_id":"DQ08","name":"跨季时间越界率","desc":"上车时间落在 2024 Q1 (America/New_York) 窗口外占比","unit":"pct","comparator":"<=","measured_value":2.1978532625247808e-06,"threshold":0.001,"passed":true,"status":"passed","util_pct":0.22,"evidence_text":"越界 21 行 · 最早 2003-01-01 · 最晚 2024-04-01"}],"anomaly_counts":{"null_union":0,"negative_fare_rows":136567,"over_24h_rows":48,"oob_rows":21}},"fault_injection":{"zero_contamination":true,"dq_drill_failed_rules":["DQ01","DQ02","DQ06","DQ08"],"dq_drill_status":"quarantined_rollback","dq_drill_rollback_action":"idempotent_noop","dq_drill_online_hits":0,"precommit_drill_error":"PreCommitInjectedError: Injected fault after UPSERT and before COMMIT","precommit_drill_status":"failed","precommit_drill_rollback_action":"idempotent_noop","precommit_drill_online_hits":0,"fingerprints":{"before":{"generation":1,"gold_ordered_digest":"a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8","head_snapshot_id":"snap_6374c42f1107492b","online_key_set_digest":"7e9494afef6d99dfde3d90d92405d359","online_ordered_digest":"993bd6a6b44992d7b3f0ce9456b33025","online_row_count":578760},"after_dq_drill":{"generation":1,"gold_ordered_digest":"a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8","head_snapshot_id":"snap_6374c42f1107492b","online_key_set_digest":"7e9494afef6d99dfde3d90d92405d359","online_ordered_digest":"993bd6a6b44992d7b3f0ce9456b33025","online_row_count":578760},"after_precommit_drill":{"generation":1,"gold_ordered_digest":"a081e8f6efecf75e4f1954a8a71d9d11408ef7c1d47155eaa734f5a4808423c8","head_snapshot_id":"snap_6374c42f1107492b","online_key_set_digest":"7e9494afef6d99dfde3d90d92405d359","online_ordered_digest":"993bd6a6b44992d7b3f0ce9456b33025","online_row_count":578760}}},"parity":{"coverage":1.0,"expected_grid_size":578760,"extra_keys":0,"global_max_abs_err":5.329070518200751e-15,"matched_keys":578760,"missing_keys":0,"passed":true,"total_diff_cells":0,"zero_drift":true,"tolerance":1e-09,"column_stats":[{"column":"demand_1h","category":"整数计数","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"demand_24h","category":"整数计数","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"demand_7d","category":"整数计数","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"partial_window_1h","category":"覆盖标志","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"partial_window_24h","category":"覆盖标志","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"partial_window_7d","category":"覆盖标志","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"data_origin_ts","category":"时间基准","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_fare_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_tip_rate_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":5.329070518200751e-15},{"column":"anomaly_ratio_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"heat_percentile_1h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_fare_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_tip_rate_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":6.661338147750939e-16},{"column":"anomaly_ratio_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"heat_percentile_24h","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_fare_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"mean_tip_rate_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":1.1102230246251565e-16},{"column":"anomaly_ratio_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0},{"column":"heat_percentile_7d","category":"浮点特征","compared_count":578760,"diff_count":0,"null_diff_count":0,"max_abs_err":0.0}]},"benchmark":{"cold_start_ms":27.674,"concurrency":10,"error_rate":0.0,"p50_ms":7.894,"p95_ms":12.862,"p99_ms":16.457,"passed":true,"sample_size":10000,"throughput_rps":1190.42,"warmup":100,"p95_budget_ms":15.0,"distinct_keys":1000,"wall_sec":8.4,"errors":0,"pool_backend":"postgresql","pool_min_conn":2,"pool_max_conn":16,"cpu_count":12,"platform":"Windows","python_version":"3.10.22"},"dag":{"nodes":[{"id":"discover","label":"discover\n清单扫描","x":60,"y":140,"color":"#38BDF8"},{"id":"bronze","label":"bronze\n原始落盘","x":180,"y":140,"color":"#38BDF8"},{"id":"classify","label":"classify\n清洗/隔离","x":300,"y":140,"color":"#3B82F6"},{"id":"quality","label":"quality\n8 项 DQ 门禁","x":420,"y":140,"color":"#FBBF24"},{"id":"gold","label":"gold\n区-小时聚合","x":540,"y":140,"color":"#34D399"},{"id":"offline","label":"offline\nPIT 离线计算","x":660,"y":140,"color":"#34D399"},{"id":"stage_online","label":"stage_online\nPG18 暂存","x":780,"y":140,"color":"#A78BFA"},{"id":"parity","label":"parity\n全量对齐校验","x":900,"y":140,"color":"#A78BFA"},{"id":"publish","label":"publish\n指针切换","x":1020,"y":140,"color":"#34D399"},{"id":"audit","label":"audit\n审计归档","x":1140,"y":140,"color":"#38BDF8"},{"id":"rollback","label":"quarantine\n自动回滚分支","x":480,"y":280,"color":"#FB7185"}],"edges":[{"source":"discover","target":"bronze"},{"source":"bronze","target":"classify"},{"source":"classify","target":"quality"},{"source":"quality","target":"gold"},{"source":"gold","target":"offline"},{"source":"offline","target":"stage_online"},{"source":"stage_online","target":"parity"},{"source":"parity","target":"publish"},{"source":"publish","target":"audit"},{"source":"quality","target":"rollback","fault":true,"label":"DQ 失败"},{"source":"parity","target":"rollback","fault":true,"label":"对齐失败"},{"source":"publish","target":"rollback","fault":true,"label":"发布失败"}]},"lineage":{"table_nodes":[{"id":"source.nyc_tlc_parquet","label":"source.nyc_tlc\n14 Parquet","layer":"source","x":80,"y":165,"color":"#38BDF8"},{"id":"lake.bronze","label":"lake.bronze\n9,554,778 行","layer":"bronze","x":250,"y":165,"color":"#38BDF8"},{"id":"lake.silver","label":"lake.silver\n9,415,352 行","layer":"silver","x":430,"y":95,"color":"#34D399"},{"id":"lake.quarantine","label":"lake.quarantine\n139,426 行","layer":"quarantine","x":430,"y":240,"color":"#FB7185"},{"id":"lake.gold","label":"lake.gold\n578,495 行","layer":"gold","x":620,"y":165,"color":"#FBBF24"},{"id":"lake.offline_pit_features","label":"lake.offline_pit\n578,760 键","layer":"offline","x":815,"y":165,"color":"#A78BFA"},{"id":"fs.zone_online_features","label":"fs.zone_online\nPG18 在线表","layer":"online","x":1010,"y":165,"color":"#3B82F6"}],"table_edges":[{"source":"source.nyc_tlc_parquet","target":"lake.bronze","expr":"read_parquet + sha256(source_row_id)"},{"source":"lake.bronze","target":"lake.silver","expr":"len(reasons)=0 + NY→UTC + round_cents"},{"source":"lake.bronze","target":"lake.quarantine","expr":"len(reasons)>0 + locatable_anomaly"},{"source":"lake.silver","target":"lake.gold","expr":"GROUP BY (pu_location_id, hour_start)"},{"source":"lake.quarantine","target":"lake.gold","expr":"locatable_anomaly_count 汇总"},{"source":"lake.silver","target":"lake.offline_pit_features","expr":"PIT [event_ts-W, event_ts) & available_ts<event_ts"},{"source":"lake.quarantine","target":"lake.offline_pit_features","expr":"PIT 可定位异常率计算"},{"source":"lake.gold","target":"lake.offline_pit_features","expr":"网格对齐与守恒核对"},{"source":"lake.offline_pit_features","target":"fs.zone_online_features","expr":"COPY 暂存 + UPSERT + FULL OUTER JOIN 校验"}],"col_nodes":[{"id":"b.PULocationID","label":"bronze.\nPULocationID","x":90,"y":70,"color":"#38BDF8"},{"id":"b.pickup_dt","label":"bronze.\npickup_datetime","x":90,"y":150,"color":"#38BDF8"},{"id":"b.dropoff_dt","label":"bronze.\ndropoff_datetime","x":90,"y":230,"color":"#38BDF8"},{"id":"b.fare","label":"bronze.\nfare_amount","x":90,"y":310,"color":"#38BDF8"},{"id":"b.tip","label":"bronze.\ntip_amount","x":90,"y":390,"color":"#38BDF8"},{"id":"s.zone","label":"silver.\npu_location_id","x":310,"y":70,"color":"#34D399"},{"id":"s.pickup_ts","label":"silver.\npickup_ts (UTC)","x":310,"y":150,"color":"#34D399"},{"id":"s.avail_ts","label":"silver.\navailable_ts","x":310,"y":230,"color":"#34D399"},{"id":"s.fare","label":"silver.\nfare_amount","x":310,"y":310,"color":"#34D399"},{"id":"s.tip_rate","label":"silver.\ntip_rate_12","x":310,"y":390,"color":"#34D399"},{"id":"q.locatable","label":"quarantine.\nlocatable_anomaly","x":310,"y":470,"color":"#FB7185"},{"id":"g.demand","label":"gold.\ndemand","x":540,"y":115,"color":"#FBBF24"},{"id":"g.fare_sum","label":"gold.\nfare_sum","x":540,"y":230,"color":"#FBBF24"},{"id":"g.tip_sum","label":"gold.\ntip_rate_sum","x":540,"y":345,"color":"#FBBF24"},{"id":"g.anom_cnt","label":"gold.\nanomaly_count","x":540,"y":455,"color":"#FB7185"},{"id":"o.demand","label":"online.\ndemand_{1h,24h,7d}","x":790,"y":90,"color":"#A78BFA"},{"id":"o.mean_fare","label":"online.\nmean_fare_{1h,24h,7d}","x":790,"y":185,"color":"#3B82F6"},{"id":"o.tip_rate","label":"online.\nmean_tip_rate_{1h,24h,7d}","x":790,"y":280,"color":"#A78BFA"},{"id":"o.anom_ratio","label":"online.\nanomaly_ratio_{1h,24h,7d}","x":790,"y":375,"color":"#FB7185"},{"id":"o.heat_pct","label":"online.\nheat_percentile_{1h,24h,7d}","x":790,"y":470,"color":"#34D399"}],"col_edges":[{"source":"b.PULocationID","target":"s.zone","expr":"CAST AS INT WHERE 1..265"},{"source":"b.pickup_dt","target":"s.pickup_ts","expr":"NY_wall_to_UTC_us"},{"source":"b.dropoff_dt","target":"s.avail_ts","expr":"GREATEST(NY_to_UTC, known_ingest_ts)"},{"source":"b.fare","target":"s.fare","expr":"ROUND(fare_amount, 2) >= 0"},{"source":"b.tip","target":"s.tip_rate","expr":"ROUND(tip_amount / fare_amount, 12)"},{"source":"b.fare","target":"s.tip_rate","expr":"分母 fare_amount > 0"},{"source":"b.fare","target":"q.locatable","expr":"负车费 / 非有限值隔离原因"},{"source":"b.PULocationID","target":"q.locatable","expr":"有效区号 1..265 且时间可解析"},{"source":"s.zone","target":"g.demand","expr":"COUNT(*) BY (zone, hour)"},{"source":"s.pickup_ts","target":"g.demand","expr":"date_trunc('hour', pickup_ts)"},{"source":"s.fare","target":"g.fare_sum","expr":"SUM(fare_amount)"},{"source":"s.tip_rate","target":"g.tip_sum","expr":"SUM(tip_rate_12)"},{"source":"q.locatable","target":"g.anom_cnt","expr":"COUNT(*) FILTER locatable_anomaly"},{"source":"g.demand","target":"o.demand","expr":"PIT 滚动计数 (available_ts < H)"},{"source":"s.avail_ts","target":"o.demand","expr":"可见性门控 available_ts < feature_hour"},{"source":"g.fare_sum","target":"o.mean_fare","expr":"SUM(fare_cents)/100 / demand_W"},{"source":"g.demand","target":"o.mean_fare","expr":"分母 demand_W"},{"source":"g.tip_sum","target":"o.tip_rate","expr":"SUM(tip_rate_12) / valid_tip_cnt"},{"source":"g.anom_cnt","target":"o.anom_ratio","expr":"anomaly / (demand + anomaly)"},{"source":"g.demand","target":"o.anom_ratio","expr":"分母 demand + anomaly"},{"source":"o.demand","target":"o.heat_pct","expr":"(RANK() OVER hour ORDER BY demand ASC - 1) / 264"}]},"iceberg_sql":"-- Iceberg DDL & Spark SQL Mapping Script (Spec Section 6)\n-- Execute in a Spark session configured with Iceberg SparkCatalog `local`.\n-- Input Parquet files are projected from a verified manifest into `work/spark_input/`.\n\nSET spark.sql.session.timeZone=UTC;\n\nCREATE NAMESPACE IF NOT EXISTS local.feature_lab;\n\nCREATE OR REPLACE TABLE local.feature_lab.bronze USING iceberg\nAS SELECT * FROM parquet.`work/spark_input/bronze`;\n\nCREATE OR REPLACE TABLE local.feature_lab.silver USING iceberg\nPARTITIONED BY (days(pickup_ts))\nAS SELECT * FROM parquet.`work/spark_input/silver`;\n\nCREATE OR REPLACE TABLE local.feature_lab.quarantine USING iceberg\nAS SELECT * FROM parquet.`work/spark_input/quarantine`;\n\nCREATE OR REPLACE TABLE local.feature_lab.gold USING iceberg\nPARTITIONED BY (days(hour_start))\nAS SELECT * FROM parquet.`work/spark_input/gold`;\n\n-- Verification 1: Gold zone-hour count and total demand per business snapshot\nSELECT snapshot_id, COUNT(*) AS zone_hours, SUM(demand) AS trips\nFROM local.feature_lab.gold\nGROUP BY snapshot_id;\n\n-- Verification 2: Native Iceberg snapshots for Gold table\nSELECT snapshot_id, parent_id, committed_at\nFROM local.feature_lab.gold.snapshots\nORDER BY committed_at DESC;\n\n-- Verification 3: Row conservation & revenue alignment across Bronze, Silver, Quarantine, Gold\nSELECT\n    (SELECT COUNT(*) FROM local.feature_lab.bronze) AS bronze_rows,\n    (SELECT COUNT(*) FROM local.feature_lab.silver) AS silver_rows,\n    (SELECT COUNT(*) FROM local.feature_lab.quarantine) AS quarantine_rows,\n    (SELECT SUM(demand) FROM local.feature_lab.gold) AS gold_demand_sum,\n    (SELECT ROUND(SUM(fare_amount), 2) FROM local.feature_lab.silver) AS silver_fare_sum,\n    (SELECT ROUND(SUM(fare_sum), 2) FROM local.feature_lab.gold) AS gold_fare_sum;"}</script>
   <script>
     (() => {
       "use strict";
@@ -972,7 +1019,7 @@
           { label: "Silver + Quarantine", value: fmtInt(silver.row_count), foot: `隔离 ${fmtInt(quar.row_count)} 行 · ${conserved ? "100% 守恒" : "待核查"}`, accent: C.mint },
           { label: "在线特征键规模", value: fmtInt(offline.row_count), foot: `265 区 × 2,184 小时 · 15 维特征`, accent: C.violet },
           { label: "全量 Parity 校验", value: `${fmtInt(DATA.parity.total_diff_cells)} 差异`, foot: `max_err ${fmtSci(DATA.parity.global_max_abs_err)} (< 1e-9)`, accent: C.amber },
-          { label: "PG 18 点查压测", value: `${fmtTrim(bench.p95_ms, 2)} ms`, foot: `p95 · ${fmtInt(Math.round(bench.throughput_rps))} RPS · ${fmtInt(bench.sample_size)} 次`, accent: C.cobalt },
+          { label: "PG 18 点查压测（同机回环，非生产 SLA）", value: `${fmtTrim(bench.p95_ms, 2)} ms`, foot: `p95 · ${fmtInt(Math.round(bench.throughput_rps))} RPS · ${fmtInt(bench.sample_size)} 次`, accent: C.cobalt },
         ];
         document.getElementById("overviewKpis").innerHTML = kpis.map((k) => `
           <div class="kpi-card" style="--accent:${k.accent}">
@@ -1312,12 +1359,10 @@
           }],
         });
 
-        // Chart: Anomaly breakdown (log/bar with exact labels)
+        // Chart: Non-mutually-exclusive DQ rule hits (avoid naive subtraction)
         const ac = dq.anomaly_counts;
-        const otherQuar = Math.max(0, dq.quarantine_rows - ac.negative_fare_rows - ac.over_24h_rows - ac.oob_rows - ac.null_union);
         const anomItems = [
           { name: "负车费\n(DQ02)", val: ac.negative_fare_rows, color: C.rose },
-          { name: "其他清洗\n规则隔离", val: otherQuar, color: C.amber },
           { name: "超 24h 行程\n(DQ03)", val: ac.over_24h_rows, color: C.violet },
           { name: "跨季越界\n(DQ08)", val: ac.oob_rows, color: C.sky },
           { name: "关键列空值\n(DQ01)", val: ac.null_union, color: C.mint },
@@ -1622,13 +1667,13 @@
           `${fmtInt(b.sample_size)} 次同机 HTTP 长连接 · ${b.concurrency} 并发 · ${b.warmup} 预热 · ${fmtInt(b.distinct_keys)} 独立键 · PG 连接池 ${b.pool_min_conn}..${b.pool_max_conn} · 总耗时 ${fmtTrim(b.wall_sec, 2)} s`;
         document.getElementById("pipelineTimingDesc").textContent =
           `全量流水线总耗时 ${fmtTrim(sm.pipeline_elapsed_sec, 2)} s（含清洗、聚合、暂存与 100% 一致性校验）`;
-        document.getElementById("flipMsTag").textContent = `O(1) 指针切换 ${fmtTrim(sm.pointer_flip_ms, 2)} ms`;
+        document.getElementById("flipMsTag").textContent = `单行头指针切换 ${fmtTrim(sm.pointer_flip_ms, 2)} ms`;
 
-        // Chart: Latency Percentiles (SLO label at insideStartTop left, zero collision with right bars)
+        // Chart: Latency Percentiles (local budget label at insideStartTop left, zero collision with right bars)
         const cLat = initChart("chartBenchLatency");
         const latItems = [
           { name: "p50", val: b.p50_ms, color: C.sky },
-          { name: "p95 (SLO)", val: b.p95_ms, color: C.mint },
+          { name: "p95 (预算)", val: b.p95_ms, color: C.mint },
           { name: "p99", val: b.p99_ms, color: C.amber },
           { name: "cold_start", val: b.cold_start_ms, color: C.violet },
         ];
@@ -1692,7 +1737,7 @@
               label: {
                 show: true,
                 position: "insideStartTop",
-                formatter: `SLO ${fmtTrim(b.p95_budget_ms, 0)} ms`,
+                formatter: `本地预算 ${fmtTrim(b.p95_budget_ms, 0)} ms`,
                 color: C.rose,
                 fontSize: 11,
                 fontWeight: 600,
@@ -1770,16 +1815,105 @@
         };
       }
 
-      function setApiPreviewDefault() {
+      function escHtml(val) {
+        return String(val)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function flattenFields(obj, prefix = "", rows = [], limit = 80) {
+        if (rows.length >= limit) return rows;
+        if (obj === null || obj === undefined) {
+          rows.push({ key: prefix || "(root)", type: "null", value: "null" });
+          return rows;
+        }
+        if (typeof obj !== "object") {
+          rows.push({ key: prefix || "(root)", type: typeof obj, value: String(obj) });
+          return rows;
+        }
+        if (Array.isArray(obj)) {
+          if (obj.length === 0) {
+            rows.push({ key: prefix || "(root)", type: "array", value: "[] (0 items)" });
+            return rows;
+          }
+          obj.forEach((item, idx) => {
+            if (rows.length < limit) {
+              flattenFields(item, prefix ? `${prefix}[${idx}]` : `[${idx}]`, rows, limit);
+            }
+          });
+          if (obj.length > limit) {
+            rows.push({ key: `${prefix || "(root)"}[...]`, type: "summary", value: `共 ${obj.length} 项，已展示前 ${limit} 行` });
+          }
+          return rows;
+        }
+        const entries = Object.entries(obj);
+        if (entries.length === 0) {
+          rows.push({ key: prefix || "(root)", type: "object", value: "{} (empty)" });
+          return rows;
+        }
+        for (const [k, v] of entries) {
+          if (rows.length >= limit) break;
+          const nextKey = prefix ? `${prefix}.${k}` : k;
+          if (v !== null && typeof v === "object") {
+            flattenFields(v, nextKey, rows, limit);
+          } else {
+            rows.push({ key: nextKey, type: v === null ? "null" : typeof v, value: v === null ? "null" : String(v) });
+          }
+        }
+        return rows;
+      }
+
+      function renderApiTable(title, badgeText, badgeCls, hint, dataObj) {
         const out = document.getElementById("apiOutput");
+        const rows = dataObj === undefined ? [] : flattenFields(dataObj);
+        const bodyHtml = rows.length
+          ? rows.map((r) => `
+              <tr>
+                <td>${escHtml(r.key)}</td>
+                <td class="type-cell">${escHtml(r.type)}</td>
+                <td>${escHtml(r.value)}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="3" style="color:${C.muted}">${escHtml(hint || "无请求体字段")}</td></tr>`;
+        out.innerHTML = `
+          <div class="api-result-head">
+            <span><strong>${escHtml(title)}</strong>${hint ? ` · ${escHtml(hint)}` : ""}</span>
+            <span class="tag ${escHtml(badgeCls || "")}">${escHtml(badgeText)}</span>
+          </div>
+          <table class="api-kv-table">
+            <colgroup>
+              <col style="width: 34%;" />
+              <col style="width: 14%;" />
+              <col style="width: 52%;" />
+            </colgroup>
+            <thead>
+              <tr><th>字段路径</th><th>类型</th><th>值</th></tr>
+            </thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
+        `;
+      }
+
+      function setApiPreviewDefault() {
         if (apiOnline) {
-          out.textContent = "// 在线 API 已连通：点击上方按钮发起真实同源请求。";
+          renderApiTable(
+            "同源 API 已就绪",
+            "ONLINE",
+            "mint",
+            "点击上方按钮发起真实同源请求，结果将以结构化字段表呈现",
+            undefined
+          );
         } else {
-          const payload = JSON.stringify(buildOnlinePayload(), null, 2);
-          out.textContent =
-            "// 当前为离线快照模式（file:// 或未检测到同源 API 服务）\n" +
-            "// 以下为 POST /v1/features/online 请求体预览；启动 `lake-platform serve --mode full` 后通过 HTTP 同源打开本页即可实时调试。\n\n" +
-            payload;
+          renderApiTable(
+            "POST /v1/features/online 请求字段预览",
+            "OFFLINE PREVIEW",
+            "offline",
+            "启动 lake-platform serve --mode full 后同源打开即可实时调试",
+            buildOnlinePayload()
+          );
         }
       }
 
@@ -1795,7 +1929,7 @@
             apiOnline = true;
             const modePill = document.getElementById("modePill");
             modePill.className = "pill online";
-            document.getElementById("modeText").textContent = "在线 API 模式（实时点查 / 元数据 / 血缘）";
+            document.getElementById("modeText").textContent = "本地 API 模式（点查 / 元数据 / 依赖图）";
             const pgPill = document.getElementById("pgPill");
             pgPill.className = "pill online";
             document.getElementById("pgText").textContent = `${String(body.backend || "PG 18").toUpperCase()} · READY`;
@@ -1813,15 +1947,17 @@
       }
 
       async function invokeApi(method, url, body) {
-        const out = document.getElementById("apiOutput");
         if (!apiOnline) {
-          out.textContent =
-            `// 离线快照模式：无法发起同源请求 ${method} ${url}\n` +
-            "// 请在本地运行：lake-platform serve --mode full --host 127.0.0.1 --port 8000\n\n" +
-            (body ? JSON.stringify(body, null, 2) : `GET ${url}`);
+          renderApiTable(
+            `${method} ${url}`,
+            "OFFLINE PREVIEW",
+            "offline",
+            "离线快照模式；运行 lake-platform serve --mode full --host 127.0.0.1 --port 8000 后可用",
+            body || { method, endpoint: url, mode: "static_snapshot" }
+          );
           return;
         }
-        out.textContent = `// 请求中：${method} ${url} ...`;
+        renderApiTable(`${method} ${url}`, "LOADING", "amber", "正在请求同源服务…", undefined);
         const t0 = performance.now();
         try {
           const resp = await fetch(url, {
@@ -1832,9 +1968,21 @@
           });
           const elapsed = (performance.now() - t0).toFixed(2);
           const json = await resp.json();
-          out.textContent = `// HTTP ${resp.status} · ${elapsed} ms\n` + JSON.stringify(json, null, 2);
+          renderApiTable(
+            `${method} ${url}`,
+            `HTTP ${resp.status} · ${elapsed} ms`,
+            resp.ok ? "mint" : "rose",
+            resp.ok ? "响应字段表" : "错误响应",
+            json
+          );
         } catch (err) {
-          out.textContent = `// 请求失败：${String(err)}`;
+          renderApiTable(
+            `${method} ${url}`,
+            "ERROR",
+            "rose",
+            "请求失败",
+            { error: String(err) }
+          );
         }
       }
 
@@ -1852,12 +2000,11 @@
           ? location.origin
           : "http://127.0.0.1:8000";
         const cmd = `curl -sS -X POST "${origin}/v1/features/online" -H "Content-Type: application/json" -d '${JSON.stringify(buildOnlinePayload())}'`;
-        const out = document.getElementById("apiOutput");
         try {
           await navigator.clipboard.writeText(cmd);
-          out.textContent = `// 已复制到剪贴板：\n${cmd}`;
+          renderApiTable("cURL 命令", "已复制", "mint", "已写入剪贴板", { command: cmd });
         } catch (_e) {
-          out.textContent = `// 请手动复制：\n${cmd}`;
+          renderApiTable("cURL 命令", "手动复制", "amber", "当前环境未授权剪贴板", { command: cmd });
         }
       });
 

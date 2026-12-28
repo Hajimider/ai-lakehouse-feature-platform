@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960" role="img" aria-labelledby="title desc">
-  <title id="title">AI Lakehouse Feature Platform 端到端架构与质量门禁流程</title>
-  <desc id="desc">NYC TLC 2024 Q1 共 14 个 Parquet、9,554,778 行原始数据经 Bronze 层与 DQ01–DQ08 质量门禁后分流：异常或故障注入触发零污染回滚；主链路完成 Silver 与 Quarantine 守恒分层、Gold 聚合及 PIT 15 维特征计算，并与 168h 扩展网格独立参考路径执行 FULL OUTER JOIN 全量对齐（0 差异，max err 5.33e-15），再通过 PostgreSQL 18 O(1) 头指针切换至 FastAPI 与双模 ECharts 门户。</desc>
+  <title id="title">AI Lakehouse 批处理与 PIT 特征工程原型架构</title>
+  <desc id="desc">本地单机原型（DuckDB + PyArrow + PostgreSQL 18）：NYC TLC 2024 Q1 共 14 个 Parquet、9,554,778 行原始数据入湖 Bronze 并经 classify 暂存 Silver/Quarantine 后、生成 Gold 前对 Bronze 执行 DQ01–DQ08 质量门禁（主流程 classify → quality → gold）；异常分支代表示例包含坏批拦截与提交前抛错（exporters.py 的 trigger_from 涵盖 quality/parity/publish）；Gold 聚合（265 区 × 2,183 小时桶）及 PIT 15 维特征（265 区 × 2,184 时间戳）与 168h 扩展网格独立参考路径执行 FULL OUTER JOIN 全量对齐（0 差异，max err 5.33e-15），再通过本机 PostgreSQL 18 单行头指针表 fs.release_head 切换至 FastAPI 与双模 ECharts 门户。</desc>
   <defs>
     <style>
       text { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif; fill: #1e293b; }
@@ -39,13 +39,13 @@
 
   <!-- Header -->
   <rect x="56" y="42" width="5" height="56" rx="2.5" fill="#0f766e" />
-  <text x="78" y="70" class="title">AI Lakehouse 批处理与实时特征平台架构</text>
-  <text x="78" y="100" class="subtitle">原始批入湖 → DQ 门禁与回滚 → 守恒分层与双路对齐 → O(1) 原子发布与双模门户</text>
+  <text x="78" y="70" class="title">AI Lakehouse 批处理与 PIT 特征工程原型架构</text>
+  <text x="78" y="100" class="subtitle">本地单机原型：Bronze 入湖与 classify 暂存 → 暂存后 DQ 门禁与回滚 → Gold/双路对齐 → 单行头指针切换与静态门户</text>
 
   <!-- Version / Theme Pill -->
   <rect x="1128" y="48" width="256" height="36" rx="18" fill="#e6f4f2" stroke="#99d5ce" stroke-width="1.2" />
   <circle cx="1152" cy="66" r="4.5" fill="#0f766e" />
-  <text x="1166" y="71" class="tag">Lakehouse Telemetry · v1.0.0</text>
+  <text x="1166" y="71" class="tag">单机批处理原型 · v1.0.0</text>
 
   <!-- Subtle top divider -->
   <line x1="56" y1="118" x2="1384" y2="118" stroke="#e2e8f0" stroke-width="1" />
@@ -54,8 +54,8 @@
   <rect x="466" y="138" width="508" height="86" rx="14" class="card" />
   <rect x="866" y="152" width="90" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
   <text x="911" y="167" text-anchor="middle" style="font-size:11.5px;fill:#475569;font-weight:700">DuckDB + PA</text>
-  <text x="492" y="173" style="font-size:19px;font-weight:700;fill:#0f172a">01  NYC TLC 2024 Q1 · Bronze 层</text>
-  <text x="492" y="203" class="body">14 个只读 Parquet · 9,554,778 行 · 单片压缩 826.85 MB</text>
+  <text x="492" y="173" style="font-size:19px;font-weight:700;fill:#0f172a">01  Bronze 入湖与 classify 暂存</text>
+  <text x="492" y="203" class="body">14 Parquet · 9,554,778 行（826.85 MB）· 暂存 Silver/Quarantine</text>
 
   <!-- Arrow 01 -> 02 -->
   <path d="M720 224 V254" class="arrow-accent" />
@@ -65,7 +65,7 @@
   <rect x="858" y="276" width="96" height="24" rx="12" fill="#0f766e" />
   <text x="906" y="292" text-anchor="middle" style="font-size:12px;fill:#ffffff;font-weight:700">质量门禁核心</text>
   <text x="492" y="297" class="heading">02  DQ01–DQ08 质量门禁</text>
-  <text x="492" y="329" class="body">冻结基线 v1.0.0 · 覆盖 91 天 · 实测 8 / 8 通过</text>
+  <text x="492" y="329" class="body">暂存 Silver/Quarantine 后、Gold 前对 Bronze 执行（8/8 PASS）</text>
 
   <!-- Branch Arrows from 02 -->
   <path d="M466 307 H241 V388" class="arrow-warn" />
@@ -79,21 +79,21 @@
 
   <!-- Row 3 Left: Quarantined Rollback / Fault Injection -->
   <rect x="56" y="394" width="370" height="178" rx="14" class="card-warn" />
-  <text x="80" y="425" class="tag-warn">异常分支 · 双故障注入演练</text>
+  <text x="80" y="425" class="tag-warn">异常分支 · 代表示例（trigger_from 含 publish）</text>
   <text x="80" y="456" class="heading-sm">Quarantined Rollback</text>
   <text x="80" y="486" class="body">坏批拦截：DQ01/02/06/08 触发隔离</text>
-  <text x="80" y="514" class="body">提交前抛错：事务撤销 · idempotent_noop</text>
+  <text x="80" y="514" class="body">提交前抛错：事务撤销 · 重复回滚无操作</text>
   <rect x="80" y="529" width="322" height="28" rx="8" fill="#fef2f2" stroke="#fecaca" stroke-width="1" />
-  <text x="241" y="548" text-anchor="middle" style="font-family:'Consolas','Microsoft YaHei',monospace;font-size:12.5px;fill:#b42318;font-weight:700">zero_contamination = true · 零污染</text>
+  <text x="241" y="548" text-anchor="middle" style="font-family:'Consolas','Microsoft YaHei',monospace;font-size:12px;fill:#b42318;font-weight:700">回滚前后行数与哈希摘要一致</text>
 
   <!-- Row 3 Center: 03 Silver + Quarantine -> Gold -> PIT -->
   <rect x="466" y="394" width="508" height="178" rx="14" class="card" />
   <text x="492" y="425" class="tag">主链路 · 行守恒 100.00%（零丢失）</text>
-  <text x="492" y="456" class="heading">03  守恒分层与增量 PIT 特征</text>
-  <text x="492" y="486" class="body">Silver 清洗层 9,415,352 行 + Quarantine 隔离层 139,426 行</text>
-  <text x="492" y="514" class="body">Gold 区-小时聚合：578,495 行（265 区 × 2,184 小时）</text>
+  <text x="492" y="456" class="heading">03  守恒汇总、Gold 聚合与增量 PIT</text>
+  <text x="492" y="486" class="body">Silver 清洗 9,415,352 行 + Quarantine 隔离 139,426 行</text>
+  <text x="492" y="514" class="body">Gold 区-小时聚合：578,495 行（265 区 × 2,183 小时桶）</text>
   <rect x="492" y="529" width="456" height="28" rx="8" fill="#e6f4f2" stroke="#99d5ce" stroke-width="1" />
-  <text x="720" y="548" text-anchor="middle" style="font-size:13px;fill:#0f766e;font-weight:700">PIT 特征矩阵：578,760 键 × 15 维（定点差分加速路径）</text>
+  <text x="720" y="548" text-anchor="middle" style="font-size:12.5px;fill:#0f766e;font-weight:700">PIT 特征矩阵：578,760 键 × 15 维（265 区 × 2,184 时点）</text>
 
   <!-- Row 3 Right: Independent Reference Path -->
   <rect x="1014" y="394" width="370" height="178" rx="14" class="card" />
@@ -123,18 +123,18 @@
   <path d="M974 677 H1008" class="arrow-accent" />
   <text x="991" y="666" text-anchor="middle" class="edge-label-accent">PASS</text>
 
-  <!-- Row 4 Right: 05 PG 18 Online Store & O(1) Release Head -->
+  <!-- Row 4 Right: 05 PG 18 Local Store & Single-Row Release Head -->
   <rect x="1014" y="624" width="370" height="106" rx="14" class="card" />
-  <text x="1038" y="659" class="heading-sm">05  PG 18 &amp; O(1) 发布头</text>
-  <text x="1038" y="690" class="body">fs.release_head 原子切换：9.67 ms</text>
-  <text x="1038" y="714" class="mono">12.86 ms p95 · 1,190.42 RPS · 0% 错误</text>
+  <text x="1038" y="659" class="heading-sm">05  PG 18 本地库与单行头指针</text>
+  <text x="1038" y="690" class="body">fs.release_head 单行切换：9.67 ms</text>
+  <text x="1038" y="714" class="mono">同机压测 12.86 ms p95 · 1,190 RPS</text>
 
   <!-- Arrows into 06 Dark Terminal -->
   <path d="M241 572 V822 H460" class="arrow-warn" />
-  <text x="352" y="810" text-anchor="middle" class="edge-label-warn">零污染审计 · 保护 05 头指针</text>
+  <text x="352" y="810" text-anchor="middle" class="edge-label-warn">摘要一致 · 保护 05 头指针</text>
 
   <path d="M1199 730 V822 H980" class="arrow-accent" />
-  <text x="1090" y="810" text-anchor="middle" class="edge-label-accent">在线 API / 8 键脱敏快照</text>
+  <text x="1090" y="810" text-anchor="middle" class="edge-label-accent">本地 API / 8 键脱敏快照</text>
 
   <!-- Row 5 Center: 06 Dark Terminal Output Card -->
   <rect x="466" y="766" width="508" height="112" rx="14" class="card-dark" />
@@ -146,5 +146,5 @@
 
   <!-- Bottom Footnote -->
   <line x1="56" y1="900" x2="1384" y2="900" stroke="#e2e8f0" stroke-width="1" />
-  <text x="56" y="928" style="font-size:13.5px;fill:#64748b">边界说明：每层输出合并为单个不可变 Snappy Parquet 分片（file_count = 1，Gini = 0.0）；PG 18 压测为同机 HTTP 长连接（10,000 请求 / 10 并发）；静态门户仅内联脱敏聚合指标，不含原始明细或本机路径。</text>
+  <text x="56" y="928" style="font-size:12.5px;fill:#64748b">边界：单机原型（非分布式/线上 SLA）；单文件输出（Gini=0 属布局结果）；Airflow/Prefect 仅导出内存规格（可选原生对象，未部署调度）；回滚路径含 quality/parity/publish。</text>
 </svg>

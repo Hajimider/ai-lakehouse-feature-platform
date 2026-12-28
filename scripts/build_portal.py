@@ -95,6 +95,7 @@ DAG_EDGE_SPECS = [
     {"source": "publish", "target": "audit"},
     {"source": "quality", "target": "rollback", "fault": True, "label": "DQ 失败"},
     {"source": "parity", "target": "rollback", "fault": True, "label": "对齐失败"},
+    {"source": "publish", "target": "rollback", "fault": True, "label": "发布失败"},
 ]
 
 TABLE_LINEAGE_NODES = [
@@ -880,6 +881,52 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     white-space: pre;
   }
   .sql-block { max-height: 280px; }
+  .api-result {
+    background: #061016;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    max-height: 330px;
+    overflow-y: auto;
+  }
+  .api-result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: rgba(15, 36, 48, 0.85);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .api-result-head strong { color: var(--text-primary); }
+  .api-kv-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .api-kv-table thead th {
+    text-align: left;
+    padding: 7px 12px;
+    background: var(--surface-0);
+    color: var(--text-muted);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .api-kv-table tbody td {
+    padding: 7px 12px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.08);
+    color: var(--text-secondary);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .api-kv-table tbody td.type-cell { color: var(--sky); }
+  .api-kv-table tbody tr:last-child td { border-bottom: none; }
 
   .contract-note {
     font-size: 12px;
@@ -924,7 +971,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </svg>
           <div>
             <h1 class="brand-title">AI Lakehouse Feature Platform <span class="tag mint">FULL · Q1 2024</span></h1>
-            <p class="brand-sub">湖仓批处理 · 8 项质量门禁与自动回滚 · Point-in-Time 在线/离线特征平台 · 元数据监控台</p>
+            <p class="brand-sub">本地单机湖仓批处理与 PIT 特征工程原型（DuckDB + PyArrow + PG 18）· 8 项质量门禁与元数据监控</p>
           </div>
         </div>
         <div class="status-strip">
@@ -937,7 +984,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <nav class="tabs" role="tablist" aria-label="监控视图切换">
         <button class="tab-btn active" role="tab" data-tab="overview" aria-selected="true"><span class="idx">01</span>湖仓分层与拓扑</button>
         <button class="tab-btn" role="tab" data-tab="quality" aria-selected="false"><span class="idx">02</span>质量门禁与回滚</button>
-        <button class="tab-btn" role="tab" data-tab="parity" aria-selected="false"><span class="idx">03</span>AS-OF 对齐与血缘</button>
+        <button class="tab-btn" role="tab" data-tab="parity" aria-selected="false"><span class="idx">03</span>AS-OF 对齐与依赖图</button>
         <button class="tab-btn" role="tab" data-tab="benchmark" aria-selected="false"><span class="idx">04</span>压测与 API 工作台</button>
       </nav>
     </div>
@@ -975,7 +1022,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">不可变快照五层元数据清单</h2>
+              <h2 class="card-title">五层快照目录元数据清单</h2>
               <p class="card-desc" id="snapshotMetaDesc">—</p>
             </div>
             <span class="tag violet" id="genTag">generation = 1</span>
@@ -1005,7 +1052,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <tbody id="layersTableBody"></tbody>
             </table>
           </div>
-          <p class="contract-note">注：全量快照每层归并写入单个不可变 Snappy Parquet 分片（file_count = 1），故文件级 Gini = 0.0、Top10 占比 = 100.0%；若接入多分区小文件输入，监控模块自动计算跨文件体积倾斜度。</p>
+          <p class="contract-note">注：全量快照每层合并为单个不可变 Snappy Parquet 分片（file_count = 1），故 Gini = 0.0、Top10 = 100.0% 属单文件布局结果，不代表完成了多分区倾斜治理或优化。</p>
         </div>
 
         <div class="card">
@@ -1024,12 +1071,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card-head">
           <div>
             <h2 class="card-title">10 节点可重入批处理 DAG 与失败回滚分支</h2>
-            <p class="card-desc">主链路按检查点顺序执行；任一质量门禁或全量 Parity 校验失败即转入 quarantine_rollback，保持在线头指针不变</p>
+            <p class="card-desc">主链路按检查点顺序执行；任一质量门禁、全量 Parity 校验或发布阶段失败即转入 quarantine_rollback，保持在线头指针不变</p>
           </div>
-          <span class="tag" id="dagRuntimeTag">全链路 —</span>
+          <span class="tag" id="dagRuntimeTag">流程耗时 —</span>
         </div>
         <div class="chart-box dag" id="chartDag"></div>
-        <p class="contract-note">编排导出契约：仓库内提供 Airflow 与 Prefect 双格式拓扑导出器（src/lake/orchestration/exporters.py），与上方 10 个执行节点及失败回滚分支保持一对一映射。</p>
+        <p class="contract-note">编排导出契约：仓库内导出器（src/lake/orchestration/exporters.py）仅导出内存工作流规格，可选生成原生对象，未部署调度（不向磁盘写出模板文件；trigger_from 覆盖 quality / parity / publish）。</p>
       </div>
     </section>
 
@@ -1052,12 +1099,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">异常记录分类计数（隔离层与边界审计）</h2>
-              <p class="card-desc">统计维度覆盖关键列空值、负车费、超 24 小时行程与跨季越界行程</p>
+              <h2 class="card-title">DQ 规则命中计数（非互斥）</h2>
+              <p class="card-desc">统计 DQ01 / DQ02 / DQ03 / DQ08 各自命中的记录数；规则间存在重叠，不与隔离总行数做朴素相减</p>
             </div>
             <span class="tag rose" id="quarRowsTag">隔离 —</span>
           </div>
           <div class="chart-box tall" id="chartAnomalyBreakdown"></div>
+          <p class="contract-note">注：Quarantine 隔离层共 139,426 行；DQ02/DQ03/DQ08 三项规则非互斥（存在 3 条重叠记录：负车费∩超 24h 2 条、负车费∩跨季越界 1 条），其余隔离原因按并集实算为 2,793 条。</p>
         </div>
       </div>
 
@@ -1065,7 +1113,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card-head">
           <div>
             <h2 class="card-title">8 项数据质量规则审计明细表</h2>
-            <p class="card-desc">候选 Bronze 批次进入 Silver/Gold 前完成评估，规则版本号与阈值摘要随快照固化</p>
+            <p class="card-desc">暂存 Silver/Quarantine 后、生成 Gold 前对 Bronze 执行 DQ（classify → quality → gold），规则版本号与阈值摘要随快照固化</p>
           </div>
           <span class="tag" id="dqVersionTag">rule_version v1.0.0</span>
         </div>
@@ -1099,8 +1147,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">双故障注入与零污染回滚演练核验</h2>
-            <p class="card-desc">分别模拟坏批次触发质量门禁拦截、以及 UPSERT 完成后提交前抛错，校验演练前后表摘要与头指针完全一致</p>
+            <h2 class="card-title">异常批次拦截与事务回滚核验</h2>
+            <p class="card-desc">分别模拟坏批次触发质量门禁拦截、以及 UPSERT 完成后提交前抛错，校验测试前后表行数、摘要与头指针一致</p>
           </div>
           <span class="tag mint" id="zeroContamTag">zero_contamination = true</span>
         </div>
@@ -1150,12 +1198,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">表级与字段级 DAG 血缘拓扑</h2>
-            <p class="card-desc">支持切换表级数据流与字段级逆向溯源链路（例如 <span class="mono">online.mean_fare_24h → gold.fare_sum → silver.fare_amount → bronze.fare_amount</span>）</p>
+            <h2 class="card-title">表级与字段级 DAG 依赖关系图</h2>
+            <p class="card-desc">支持切换表级数据流与字段级上游来源（例如 <span class="mono">online.mean_fare_24h → gold.fare_sum → silver.fare_amount → bronze.fare_amount</span>）</p>
           </div>
-          <div class="seg-group" role="group" aria-label="血缘粒度切换">
-            <button class="seg-btn active" data-lineage="table">表级血缘</button>
-            <button class="seg-btn" data-lineage="column">字段级溯源</button>
+          <div class="seg-group" role="group" aria-label="依赖粒度切换">
+            <button class="seg-btn active" data-lineage="table">表级依赖</button>
+            <button class="seg-btn" data-lineage="column">字段级依赖</button>
           </div>
         </div>
         <div class="chart-box lineage" id="chartLineage"></div>
@@ -1208,7 +1256,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <h2 class="card-title">PG 18 同机长连接点查延迟分位（ms）</h2>
               <p class="card-desc" id="benchDesc">—</p>
             </div>
-            <span class="tag mint">p95 达标 (≤ 15 ms)</span>
+            <span class="tag mint">低于本地预算 (≤ 15 ms)</span>
           </div>
           <div class="chart-box" id="chartBenchLatency"></div>
         </div>
@@ -1228,8 +1276,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">在线 API 实时调试工作台</h2>
-            <p class="card-desc" id="apiModeHint">检测同源 GET /healthz（1500 ms 超时）后自动解锁在线点查与元数据实时读取</p>
+            <h2 class="card-title">本地 API 调试工作台</h2>
+            <p class="card-desc" id="apiModeHint">检测同源 GET /healthz（1500 ms 超时）后自动解锁本地点查与元数据读取</p>
           </div>
           <span class="tag offline" id="apiBadge">静态预览 / 可复制 cURL</span>
         </div>
@@ -1254,7 +1302,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <button class="btn" id="btnLineage">GET /v1/lineage/graph</button>
           <button class="btn ghost" id="btnCopyCurl">复制 cURL 命令</button>
         </div>
-        <pre class="code-block" id="apiOutput"></pre>
+        <div class="api-result" id="apiOutput"></div>
       </div>
 
       <div class="grid-2">
@@ -1431,7 +1479,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           { label: "Silver + Quarantine", value: fmtInt(silver.row_count), foot: `隔离 ${fmtInt(quar.row_count)} 行 · ${conserved ? "100% 守恒" : "待核查"}`, accent: C.mint },
           { label: "在线特征键规模", value: fmtInt(offline.row_count), foot: `265 区 × 2,184 小时 · 15 维特征`, accent: C.violet },
           { label: "全量 Parity 校验", value: `${fmtInt(DATA.parity.total_diff_cells)} 差异`, foot: `max_err ${fmtSci(DATA.parity.global_max_abs_err)} (< 1e-9)`, accent: C.amber },
-          { label: "PG 18 点查压测", value: `${fmtTrim(bench.p95_ms, 2)} ms`, foot: `p95 · ${fmtInt(Math.round(bench.throughput_rps))} RPS · ${fmtInt(bench.sample_size)} 次`, accent: C.cobalt },
+          { label: "PG 18 点查压测（同机回环，非生产 SLA）", value: `${fmtTrim(bench.p95_ms, 2)} ms`, foot: `p95 · ${fmtInt(Math.round(bench.throughput_rps))} RPS · ${fmtInt(bench.sample_size)} 次`, accent: C.cobalt },
         ];
         document.getElementById("overviewKpis").innerHTML = kpis.map((k) => `
           <div class="kpi-card" style="--accent:${k.accent}">
@@ -1771,12 +1819,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           }],
         });
 
-        // Chart: Anomaly breakdown (log/bar with exact labels)
+        // Chart: Non-mutually-exclusive DQ rule hits (avoid naive subtraction)
         const ac = dq.anomaly_counts;
-        const otherQuar = Math.max(0, dq.quarantine_rows - ac.negative_fare_rows - ac.over_24h_rows - ac.oob_rows - ac.null_union);
         const anomItems = [
           { name: "负车费\n(DQ02)", val: ac.negative_fare_rows, color: C.rose },
-          { name: "其他清洗\n规则隔离", val: otherQuar, color: C.amber },
           { name: "超 24h 行程\n(DQ03)", val: ac.over_24h_rows, color: C.violet },
           { name: "跨季越界\n(DQ08)", val: ac.oob_rows, color: C.sky },
           { name: "关键列空值\n(DQ01)", val: ac.null_union, color: C.mint },
@@ -2081,13 +2127,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           `${fmtInt(b.sample_size)} 次同机 HTTP 长连接 · ${b.concurrency} 并发 · ${b.warmup} 预热 · ${fmtInt(b.distinct_keys)} 独立键 · PG 连接池 ${b.pool_min_conn}..${b.pool_max_conn} · 总耗时 ${fmtTrim(b.wall_sec, 2)} s`;
         document.getElementById("pipelineTimingDesc").textContent =
           `全量流水线总耗时 ${fmtTrim(sm.pipeline_elapsed_sec, 2)} s（含清洗、聚合、暂存与 100% 一致性校验）`;
-        document.getElementById("flipMsTag").textContent = `O(1) 指针切换 ${fmtTrim(sm.pointer_flip_ms, 2)} ms`;
+        document.getElementById("flipMsTag").textContent = `单行头指针切换 ${fmtTrim(sm.pointer_flip_ms, 2)} ms`;
 
-        // Chart: Latency Percentiles (SLO label at insideStartTop left, zero collision with right bars)
+        // Chart: Latency Percentiles (local budget label at insideStartTop left, zero collision with right bars)
         const cLat = initChart("chartBenchLatency");
         const latItems = [
           { name: "p50", val: b.p50_ms, color: C.sky },
-          { name: "p95 (SLO)", val: b.p95_ms, color: C.mint },
+          { name: "p95 (预算)", val: b.p95_ms, color: C.mint },
           { name: "p99", val: b.p99_ms, color: C.amber },
           { name: "cold_start", val: b.cold_start_ms, color: C.violet },
         ];
@@ -2151,7 +2197,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               label: {
                 show: true,
                 position: "insideStartTop",
-                formatter: `SLO ${fmtTrim(b.p95_budget_ms, 0)} ms`,
+                formatter: `本地预算 ${fmtTrim(b.p95_budget_ms, 0)} ms`,
                 color: C.rose,
                 fontSize: 11,
                 fontWeight: 600,
@@ -2229,16 +2275,105 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         };
       }
 
-      function setApiPreviewDefault() {
+      function escHtml(val) {
+        return String(val)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function flattenFields(obj, prefix = "", rows = [], limit = 80) {
+        if (rows.length >= limit) return rows;
+        if (obj === null || obj === undefined) {
+          rows.push({ key: prefix || "(root)", type: "null", value: "null" });
+          return rows;
+        }
+        if (typeof obj !== "object") {
+          rows.push({ key: prefix || "(root)", type: typeof obj, value: String(obj) });
+          return rows;
+        }
+        if (Array.isArray(obj)) {
+          if (obj.length === 0) {
+            rows.push({ key: prefix || "(root)", type: "array", value: "[] (0 items)" });
+            return rows;
+          }
+          obj.forEach((item, idx) => {
+            if (rows.length < limit) {
+              flattenFields(item, prefix ? `${prefix}[${idx}]` : `[${idx}]`, rows, limit);
+            }
+          });
+          if (obj.length > limit) {
+            rows.push({ key: `${prefix || "(root)"}[...]`, type: "summary", value: `共 ${obj.length} 项，已展示前 ${limit} 行` });
+          }
+          return rows;
+        }
+        const entries = Object.entries(obj);
+        if (entries.length === 0) {
+          rows.push({ key: prefix || "(root)", type: "object", value: "{} (empty)" });
+          return rows;
+        }
+        for (const [k, v] of entries) {
+          if (rows.length >= limit) break;
+          const nextKey = prefix ? `${prefix}.${k}` : k;
+          if (v !== null && typeof v === "object") {
+            flattenFields(v, nextKey, rows, limit);
+          } else {
+            rows.push({ key: nextKey, type: v === null ? "null" : typeof v, value: v === null ? "null" : String(v) });
+          }
+        }
+        return rows;
+      }
+
+      function renderApiTable(title, badgeText, badgeCls, hint, dataObj) {
         const out = document.getElementById("apiOutput");
+        const rows = dataObj === undefined ? [] : flattenFields(dataObj);
+        const bodyHtml = rows.length
+          ? rows.map((r) => `
+              <tr>
+                <td>${escHtml(r.key)}</td>
+                <td class="type-cell">${escHtml(r.type)}</td>
+                <td>${escHtml(r.value)}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="3" style="color:${C.muted}">${escHtml(hint || "无请求体字段")}</td></tr>`;
+        out.innerHTML = `
+          <div class="api-result-head">
+            <span><strong>${escHtml(title)}</strong>${hint ? ` · ${escHtml(hint)}` : ""}</span>
+            <span class="tag ${escHtml(badgeCls || "")}">${escHtml(badgeText)}</span>
+          </div>
+          <table class="api-kv-table">
+            <colgroup>
+              <col style="width: 34%;" />
+              <col style="width: 14%;" />
+              <col style="width: 52%;" />
+            </colgroup>
+            <thead>
+              <tr><th>字段路径</th><th>类型</th><th>值</th></tr>
+            </thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
+        `;
+      }
+
+      function setApiPreviewDefault() {
         if (apiOnline) {
-          out.textContent = "// 在线 API 已连通：点击上方按钮发起真实同源请求。";
+          renderApiTable(
+            "同源 API 已就绪",
+            "ONLINE",
+            "mint",
+            "点击上方按钮发起真实同源请求，结果将以结构化字段表呈现",
+            undefined
+          );
         } else {
-          const payload = JSON.stringify(buildOnlinePayload(), null, 2);
-          out.textContent =
-            "// 当前为离线快照模式（file:// 或未检测到同源 API 服务）\n" +
-            "// 以下为 POST /v1/features/online 请求体预览；启动 `lake-platform serve --mode full` 后通过 HTTP 同源打开本页即可实时调试。\n\n" +
-            payload;
+          renderApiTable(
+            "POST /v1/features/online 请求字段预览",
+            "OFFLINE PREVIEW",
+            "offline",
+            "启动 lake-platform serve --mode full 后同源打开即可实时调试",
+            buildOnlinePayload()
+          );
         }
       }
 
@@ -2254,7 +2389,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             apiOnline = true;
             const modePill = document.getElementById("modePill");
             modePill.className = "pill online";
-            document.getElementById("modeText").textContent = "在线 API 模式（实时点查 / 元数据 / 血缘）";
+            document.getElementById("modeText").textContent = "本地 API 模式（点查 / 元数据 / 依赖图）";
             const pgPill = document.getElementById("pgPill");
             pgPill.className = "pill online";
             document.getElementById("pgText").textContent = `${String(body.backend || "PG 18").toUpperCase()} · READY`;
@@ -2272,15 +2407,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       async function invokeApi(method, url, body) {
-        const out = document.getElementById("apiOutput");
         if (!apiOnline) {
-          out.textContent =
-            `// 离线快照模式：无法发起同源请求 ${method} ${url}\n` +
-            "// 请在本地运行：lake-platform serve --mode full --host 127.0.0.1 --port 8000\n\n" +
-            (body ? JSON.stringify(body, null, 2) : `GET ${url}`);
+          renderApiTable(
+            `${method} ${url}`,
+            "OFFLINE PREVIEW",
+            "offline",
+            "离线快照模式；运行 lake-platform serve --mode full --host 127.0.0.1 --port 8000 后可用",
+            body || { method, endpoint: url, mode: "static_snapshot" }
+          );
           return;
         }
-        out.textContent = `// 请求中：${method} ${url} ...`;
+        renderApiTable(`${method} ${url}`, "LOADING", "amber", "正在请求同源服务…", undefined);
         const t0 = performance.now();
         try {
           const resp = await fetch(url, {
@@ -2291,9 +2428,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           });
           const elapsed = (performance.now() - t0).toFixed(2);
           const json = await resp.json();
-          out.textContent = `// HTTP ${resp.status} · ${elapsed} ms\n` + JSON.stringify(json, null, 2);
+          renderApiTable(
+            `${method} ${url}`,
+            `HTTP ${resp.status} · ${elapsed} ms`,
+            resp.ok ? "mint" : "rose",
+            resp.ok ? "响应字段表" : "错误响应",
+            json
+          );
         } catch (err) {
-          out.textContent = `// 请求失败：${String(err)}`;
+          renderApiTable(
+            `${method} ${url}`,
+            "ERROR",
+            "rose",
+            "请求失败",
+            { error: String(err) }
+          );
         }
       }
 
@@ -2311,12 +2460,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ? location.origin
           : "http://127.0.0.1:8000";
         const cmd = `curl -sS -X POST "${origin}/v1/features/online" -H "Content-Type: application/json" -d '${JSON.stringify(buildOnlinePayload())}'`;
-        const out = document.getElementById("apiOutput");
         try {
           await navigator.clipboard.writeText(cmd);
-          out.textContent = `// 已复制到剪贴板：\n${cmd}`;
+          renderApiTable("cURL 命令", "已复制", "mint", "已写入剪贴板", { command: cmd });
         } catch (_e) {
-          out.textContent = `// 请手动复制：\n${cmd}`;
+          renderApiTable("cURL 命令", "手动复制", "amber", "当前环境未授权剪贴板", { command: cmd });
         }
       });
 
