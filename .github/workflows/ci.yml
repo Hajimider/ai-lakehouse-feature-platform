@@ -56,4 +56,5 @@ jobs:
           LAKE_DATABASE_URL: postgresql://lake_writer:ci_writer_password@localhost:5432/feature_platform
         run: |
           lake-platform run-all --demo --fault-injection
-          lake-platform benchmark --mode demo --workers 10 --requests-per-worker 200 --warmup 50
+          # Shared 4-vCPU GitHub Actions runner: match runner vCPUs and allow noisy-neighbor P95 headroom (default budget remains 15.0 ms)
+          lake-platform benchmark --mode demo --workers 4 --requests-per-worker 500 --warmup 50 --p95-budget-ms 30

@@ -12,6 +12,7 @@ import uvicorn
 from lake.api.app import create_app
 from lake.api.benchmark import run_http_benchmark
 from lake.config import load_settings
+from lake.contracts import BENCHMARK_P95_BUDGET_MS
 from lake.features.store import create_feature_store
 from lake.orchestration.pipeline import LakehousePipeline
 from lake.spark_mapping import export_spark_inputs
@@ -84,6 +85,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
         requests_per_worker=args.requests_per_worker,
         warmup=args.warmup,
         key_count=args.keys,
+        p95_budget_ms=args.p95_budget_ms,
     )
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if report["passed"] else 1
@@ -148,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--requests-per-worker", type=int, default=1000)
     p_bench.add_argument("--warmup", type=int, default=100)
     p_bench.add_argument("--keys", type=int, default=1000)
+    p_bench.add_argument("--p95-budget-ms", type=float, default=BENCHMARK_P95_BUDGET_MS)
     p_bench.add_argument("--database-url", default=None)
     p_bench.add_argument("--schema", default=None)
     p_bench.set_defaults(func=_cmd_benchmark)

@@ -85,6 +85,7 @@ def run_http_benchmark(
     requests_per_worker: int = 1000,
     warmup: int = 100,
     key_count: int = 1000,
+    p95_budget_ms: float = BENCHMARK_P95_BUDGET_MS,
 ) -> dict[str, Any]:
     """Run same-host HTTP/1.1 keep-alive point lookup benchmark against a live local Uvicorn server."""
     active_store = store or create_feature_store(settings, mode)
@@ -260,7 +261,7 @@ def run_http_benchmark(
     p99 = _nearest_rank_percentile(all_latencies, 99.0)
     error_rate = total_errors / total_requests if total_requests > 0 else 1.0
     throughput = total_requests / wall_sec if wall_sec > 0 else 0.0
-    passed = (p95 <= BENCHMARK_P95_BUDGET_MS) and (total_errors == 0)
+    passed = (p95 <= p95_budget_ms) and (total_errors == 0)
 
     report = {
         "mode": mode,
@@ -277,7 +278,7 @@ def run_http_benchmark(
         "wall_sec": round(wall_sec, 3),
         "errors": total_errors,
         "error_rate": round(error_rate, 6),
-        "p95_budget_ms": BENCHMARK_P95_BUDGET_MS,
+        "p95_budget_ms": p95_budget_ms,
         "passed": passed,
         "hardware": {
             "platform": platform.system(),
