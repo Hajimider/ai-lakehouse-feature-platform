@@ -19,6 +19,8 @@ import duckdb
 import psycopg2
 import psycopg2.extras
 import psycopg2.pool
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from lake.config import Settings
@@ -1381,6 +1383,8 @@ class LocalFileFeatureStore(FeatureStore):
         self.online_parquet = self.state_dir / "zone_online_features.parquet"
         self._lock = threading.RLock()
         self._cache_snapshot: str | None = None
+        self._cache_index: dict[tuple[int, int], int] = {}
+        self._cache_cols: tuple[pa.Array, ...] = ()
         self._cache_rows: dict[tuple[int, int], tuple[Any, ...]] = {}
         self._init_db()
 
@@ -1454,26 +1458,45 @@ class LocalFileFeatureStore(FeatureStore):
     def migrate(self, sql_file: Path) -> None:
         self._init_db()
 
+    def _invalidate_cache(self) -> None:
+        self._cache_snapshot = None
+        self._cache_index = {}
+        self._cache_cols = ()
+        self._cache_rows = {}
+
     def _ensure_cache(self, expected_snapshot: str) -> None:
-        if self._cache_snapshot == expected_snapshot and self._cache_rows:
+        if self._cache_snapshot == expected_snapshot and self._cache_index:
             return
         with self._lock:
-            if self._cache_snapshot == expected_snapshot and self._cache_rows:
+            if self._cache_snapshot == expected_snapshot and self._cache_index:
                 return
             if not self.online_parquet.exists():
-                self._cache_rows = {}
-                self._cache_snapshot = None
+                self._invalidate_cache()
                 return
             table = pq.read_table(self.online_parquet, columns=ONLINE_SELECT_COLS)
-            cols = [table.column(i).to_pylist() for i in range(len(ONLINE_SELECT_COLS))]
-            n = table.num_rows
-            cache: dict[tuple[int, int], tuple[Any, ...]] = {}
-            for r in range(n):
-                z = int(cols[0][r])
-                hr_dt: datetime = cols[1][r].astimezone(UTC)
-                hr_epoch = int(hr_dt.timestamp())
-                cache[(z, hr_epoch)] = tuple(cols[c][r] for c in range(2, len(ONLINE_SELECT_COLS)))
-            self._cache_rows = cache
+            if table.num_rows == 0:
+                self._invalidate_cache()
+                self._cache_snapshot = expected_snapshot
+                return
+            combined = table.combine_chunks()
+            zones = combined.column(0).to_pylist()
+            hr_col = combined.column(1)
+            if pa.types.is_timestamp(hr_col.type):
+                if hr_col.type.tz is None:
+                    hr_col = pc.assume_timezone(hr_col, "UTC")
+                hr_epochs = pc.cast(
+                    pc.cast(hr_col, pa.timestamp("s", tz="UTC"), safe=False),
+                    pa.int64(),
+                ).to_pylist()
+            else:
+                hr_epochs = [int(dt.astimezone(UTC).timestamp()) for dt in hr_col.to_pylist()]
+            self._cache_index = dict(
+                zip(zip(zones, hr_epochs, strict=True), range(combined.num_rows), strict=True)
+            )
+            self._cache_cols = tuple(
+                combined.column(c).chunk(0) for c in range(2, len(ONLINE_SELECT_COLS))
+            )
+            self._cache_rows = {}
             self._cache_snapshot = expected_snapshot
 
     def health_check(self) -> dict[str, Any]:
@@ -1614,7 +1637,7 @@ class LocalFileFeatureStore(FeatureStore):
                     """,
                     (mode, snapshot_id, next_gen, now_iso),
                 )
-            self._cache_snapshot = None
+            self._invalidate_cache()
             flip_ms = (time.perf_counter() - t_flip) * 1000.0
             return {
                 "snapshot_id": snapshot_id,
@@ -1736,7 +1759,7 @@ class LocalFileFeatureStore(FeatureStore):
                     """,
                     (cur_mode, target_snapshot_id, new_gen, _utc_now_iso()),
                 )
-            self._cache_snapshot = None
+            self._invalidate_cache()
             self.record_dq_audit(
                 [
                     {
@@ -1842,6 +1865,10 @@ class LocalFileFeatureStore(FeatureStore):
             return None, []
         snap_id = head["current_snapshot"]
         self._ensure_cache(snap_id)
+        with self._lock:
+            cache_index = self._cache_index
+            cache_cols = self._cache_cols
+            cache_rows = self._cache_rows
 
         items: list[dict[str, Any]] = []
         for req in requests:
@@ -1849,7 +1876,12 @@ class LocalFileFeatureStore(FeatureStore):
             fhr = floor_utc_hour(ev_ts)
             freshness = (ev_ts - fhr).total_seconds()
             key = (int(req["pu_location_id"]), int(fhr.timestamp()))
-            cached = self._cache_rows.get(key)
+            cached = cache_rows.get(key)
+            if cached is None:
+                row_idx = cache_index.get(key)
+                if row_idx is not None:
+                    cached = tuple(col[row_idx].as_py() for col in cache_cols)
+                    cache_rows[key] = cached
             if cached is not None and cached[-1] == snap_id:
                 feat_dict = {
                     col: (

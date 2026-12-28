@@ -10,11 +10,12 @@ import platform
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import httpx
 import uvicorn
@@ -120,35 +121,48 @@ def run_http_benchmark(
     server: uvicorn.Server | None = None
     thread: threading.Thread | None = None
     proc: subprocess.Popen[bytes] | None = None
+    stderr_file: IO[bytes] | None = None
 
-    if owns_store:
-        # Spawn a dedicated Uvicorn subprocess so 10 concurrent benchmark threads do not contend on Python GIL
-        sub_env = _build_subprocess_env(settings, mode, workers)
-        proc = subprocess.Popen(
-            [sys.executable, "-c", _SUBPROCESS_SERVER_SNIPPET, str(port)],
-            env=sub_env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-    else:
-        app = create_app(settings=settings, store=active_store, mode=mode)
-        config = uvicorn.Config(
-            app,
-            host="127.0.0.1",
-            port=port,
-            log_level="error",
-            access_log=False,
-        )
-        server = uvicorn.Server(config)
-        thread = threading.Thread(target=server.run, daemon=True)
-        thread.start()
+    def _read_stderr_tail(limit: int = 1000) -> str:
+        if stderr_file is None:
+            return ""
+        try:
+            stderr_file.flush()
+            stderr_file.seek(0)
+            return stderr_file.read().decode("utf-8", errors="replace")[-limit:]
+        except Exception:  # noqa: BLE001
+            return ""
 
     try:
+        if owns_store:
+            # Spawn a dedicated Uvicorn subprocess so 10 concurrent benchmark threads do not contend on Python GIL.
+            # Route stderr to an unbuffered temp file instead of subprocess.PIPE to prevent OS pipe-buffer deadlocks.
+            sub_env = _build_subprocess_env(settings, mode, workers)
+            stderr_file = tempfile.TemporaryFile(mode="w+b")
+            proc = subprocess.Popen(
+                [sys.executable, "-c", _SUBPROCESS_SERVER_SNIPPET, str(port)],
+                env=sub_env,
+                stdout=subprocess.DEVNULL,
+                stderr=stderr_file,
+            )
+        else:
+            app = create_app(settings=settings, store=active_store, mode=mode)
+            config = uvicorn.Config(
+                app,
+                host="127.0.0.1",
+                port=port,
+                log_level="error",
+                access_log=False,
+            )
+            server = uvicorn.Server(config)
+            thread = threading.Thread(target=server.run, daemon=True)
+            thread.start()
+
         deadline = time.perf_counter() + 20.0
         ready = False
         while time.perf_counter() < deadline:
             if proc is not None and proc.poll() is not None:
-                err_tail = (proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else "")[-500:]
+                err_tail = _read_stderr_tail(500)
                 raise RuntimeError(f"Benchmark server subprocess exited early (code={proc.returncode}): {err_tail}")
             try:
                 r = httpx.get(f"{base_url}/healthz", timeout=1.0, trust_env=False)
@@ -158,10 +172,12 @@ def run_http_benchmark(
             except Exception:  # noqa: BLE001
                 time.sleep(0.05)
         if not ready:
-            raise RuntimeError("Local benchmark HTTP server failed to become ready")
+            err_tail = _read_stderr_tail(500)
+            detail = f": {err_tail}" if err_tail else ""
+            raise RuntimeError(f"Local benchmark HTTP server failed to become ready{detail}")
 
         # 1. Cold-start latency (first un-warmed request recorded separately)
-        with httpx.Client(base_url=base_url, timeout=10.0, trust_env=False) as cold_client:
+        with httpx.Client(base_url=base_url, timeout=30.0, trust_env=False) as cold_client:
             t0 = time.perf_counter()
             resp = cold_client.post("/v1/features/online", content=payload_bytes[0], headers=json_headers)
             _ = resp.content
@@ -220,15 +236,22 @@ def run_http_benchmark(
         if thread is not None:
             thread.join(timeout=5.0)
         if proc is not None:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5.0)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=3.0)
-            if proc.stderr is not None:
-                proc.stderr.close()
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5.0)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        try:
+                            proc.wait(timeout=3.0)
+                        except subprocess.TimeoutExpired:
+                            pass
+            finally:
+                if stderr_file is not None:
+                    stderr_file.close()
+        elif stderr_file is not None:
+            stderr_file.close()
 
     total_requests = workers * requests_per_worker
     all_latencies.sort()
